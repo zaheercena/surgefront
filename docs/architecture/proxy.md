@@ -1,8 +1,8 @@
 # Reverse proxy
 
-`serve` loads a proxy when `SURGEFRONT_PROXY_CONFIG` points at a YAML file. Without that variable the process behaves as before: only `/api/v1/health` and `/api/v1/ready` are served, and every other path is `not_found`.
+`serve` loads a proxy when `SURGEFRONT_PROXY_CONFIG` points at a YAML file. Without that variable, paths outside `/api/` are `not_found`. The control and admission API is always available under `/api/` and is specified in [api.md](api.md). The proxy does not read PostgreSQL policies, domains, or campaigns.
 
-Those two paths stay on the process even when a proxy file is loaded, on any `Host`. Orchestrators can probe by IP. Every other request is routed by the file.
+`/api/v1/health` and `/api/v1/ready` stay on the process even when a proxy file is loaded, on any `Host`. Orchestrators can probe by IP. Every path that does not start with `/api/` is routed by the file.
 
 The proxy does not terminate TLS. Put TLS on the load balancer in front of it. It also does not follow redirects from an origin.
 
@@ -87,7 +87,7 @@ A policy is skipped when `enabled` is false, or when `now` is before `active_fro
 
 `bypass` forwards. `reject` returns `403`. `queue` uses the Phase 2 engine. The policy name is the queue id. Queue fields are allowed only on a queue policy. `overflow` is `reject`. `replay` is `session` (reusable until the admission expires) or `single_use`. `on_error` is `closed` by default.
 
-Priority is fixed on the policy. A client cannot choose it. A FIFO policy must use priority 0. `campaign` is copied into the token; an empty value uses the policy name. There is no campaign table. That string is the hook for a later control API.
+Priority is fixed on the policy. A client cannot choose it. A FIFO policy must use priority 0. `campaign` is copied into the token; an empty value uses the policy name. The YAML file has no campaign table. Campaign rows in PostgreSQL are enforced only by the admission API, which lets a caller pass a priority bounded by the stored policy.
 
 `token_ttl` defaults to `admission_ttl` and must not be longer than it.
 

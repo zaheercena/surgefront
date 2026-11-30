@@ -9,6 +9,11 @@ import (
 
 var errBadPath = errors.New("request path is invalid")
 
+// CanonicalPath applies the same path rules the proxy uses for routing.
+func CanonicalPath(raw string) (string, error) {
+	return canonicalize(raw)
+}
+
 // canonicalize rejects traversal, encoded slashes, and dot segments.
 // A trailing slash other than the root is removed so /checkout/ matches /checkout.
 func canonicalize(raw string) (string, error) {

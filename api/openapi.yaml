@@ -1,0 +1,279 @@
+openapi: 3.0.3
+info:
+  title: SurgeFront API
+  version: 1.0.0
+  description: |
+    Control plane and admission API. Health and readiness are unauthenticated.
+    Every other operation requires `Authorization: Bearer sf_<prefix>_<secret>`.
+    The YAML reverse proxy does not read these records. Metrics are not part of this API.
+servers:
+  - url: /
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+    Page:
+      type: object
+      properties:
+        data: {type: array, items: {}}
+        next_cursor: {type: string}
+paths:
+  /api/v1/health:
+    get:
+      summary: Liveness
+      responses:
+        "200": {description: Process is running}
+  /api/v1/ready:
+    get:
+      summary: Readiness
+      responses:
+        "200": {description: Dependencies answer}
+        "503": {description: A dependency is down}
+  /api/v1/openapi.yaml:
+    get:
+      summary: This document
+      responses:
+        "200": {description: OpenAPI YAML}
+  /api/v1/upstreams:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: name, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200": {description: Upstream page}
+    post:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, schema: {type: string}}
+      responses:
+        "201": {description: Created}
+  /api/v1/upstreams/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Upstream}
+    put:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated}
+    delete:
+      security: [{bearerAuth: []}]
+      responses:
+        "204": {description: Deleted}
+  /api/v1/domains:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: host, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200": {description: Domain page}
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created}
+  /api/v1/domains/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Domain}
+    put:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated}
+    delete:
+      security: [{bearerAuth: []}]
+      responses:
+        "204": {description: Deleted}
+  /api/v1/domains/{id}/routes:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Routes}
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created}
+  /api/v1/domains/{id}/routes/{routeID}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: routeID, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated}
+    delete:
+      security: [{bearerAuth: []}]
+      responses:
+        "204": {description: Deleted}
+  /api/v1/policies:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: name, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200": {description: Policy page}
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created}
+  /api/v1/policies/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Policy}
+    put:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated}
+    delete:
+      security: [{bearerAuth: []}]
+      responses:
+        "204": {description: Deleted}
+  /api/v1/campaigns:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [draft, active, inactive]}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200": {description: Campaign page}
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created}
+  /api/v1/campaigns/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Campaign, including targets}
+    put:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Updated}
+    delete:
+      security: [{bearerAuth: []}]
+      responses:
+        "204": {description: Deleted}
+  /api/v1/campaigns/{id}/activate:
+    post:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Active}
+  /api/v1/campaigns/{id}/deactivate:
+    post:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Inactive}
+  /api/v1/campaigns/{id}/policies:
+    post:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "201": {description: Target created}
+  /api/v1/campaigns/{id}/policies/{targetID}:
+    delete:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: targetID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Target removed}
+  /api/v1/campaigns/{id}/activity:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Waiting and admitted counts. Session ids are not included.
+  /api/v1/api-keys:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Keys, without secrets}
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "201": {description: Created. The secret is returned once.}
+  /api/v1/api-keys/{id}:
+    delete:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: Revoked}
+  /api/v1/audit-logs:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Mutation log}
+  /api/v1/queue/join:
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Admitted, bypassed, or failed open}
+        "202": {description: Queued}
+        "403": {description: Rejected}
+        "503": {description: Full or unavailable}
+  /api/v1/queue/status/{sessionID}:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: sessionID, in: path, required: true, schema: {type: string}}
+        - {name: policy_id, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Session state}
+  /api/v1/queue/leave:
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Left or already absent}
+  /api/v1/admission/validate:
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: Admitted or revoked}
+        "400": {description: Invalid token}
+        "403": {description: Replayed single-use token}
+  /api/v1/admission/status:
+    get:
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: policy_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: session_id, in: query, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Session state. This does not consume a single-use token.}

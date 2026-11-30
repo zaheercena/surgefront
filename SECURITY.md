@@ -24,7 +24,7 @@ The development Compose file uses plaintext database and Redis connections and t
 
 Health and readiness are unauthenticated. They return status and, for liveness, the build version. They do not return dependency error strings, connection strings, or credentials. Do not expose the process port beyond the operator network if version disclosure matters.
 
-The server sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Cache-Control: no-store`. It does not read request bodies yet, so a body-size limit arrives with the first handler that does. Request headers are limited to 64 KiB, and `ReadHeaderTimeout` limits slow header sends.
+The server sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Cache-Control: no-store`. Control API bodies are limited to 64 KiB and must be `application/json`. Request headers are limited to 64 KiB, and `ReadHeaderTimeout` limits slow header sends.
 
 Startup retries dial failures. Invalid configuration is not retried. The server does not listen until PostgreSQL and Redis have both answered. If either later fails, liveness stays up and readiness returns 503. The process does not fail open.
 
@@ -34,9 +34,23 @@ Credentials belong in the environment or a secret manager. Do not commit them. L
 
 CI runs `govulncheck`. That does not replace review of changes that accept traffic.
 
+## API keys
+
+There is no user password or browser session. `surgefront apikey create` and `POST /api/v1/api-keys` print the bearer token once. The database stores only the SHA-256 of the full token and an 8-character hex prefix used for lookup. Comparison of the hash is constant time. Revocation sets `revoked_at`. List responses never include the secret.
+
+Scopes are `control:read`, `control:write`, `admission`, and `keys:manage`. `control:write` and `keys:manage` imply `control:read`. A key cannot grant a scope it does not have. Membership roles exist on the table and are not consulted by the API.
+
+Each key is limited to 100 requests per 10 seconds in Redis (`sf:rl:{key id}`). A Redis error on that check returns 503. The limiter fails closed.
+
+`Idempotency-Key` on a POST stores the response, including a newly issued API key secret or admission token, for 24 hours. Treat that table as secret material. Join, leave, and validate are not idempotent.
+
+Unknown hosts and identifiers that belong to another organization return 404. Audit records do not store session ids or secrets. Do not log bearer tokens, session ids, or API key secrets.
+
+`on_error: open` is rejected unless `SURGEFRONT_ALLOW_FAIL_OPEN=true`. The default is fail closed.
+
 ## Queue state
 
-There is no public join, status, or leave HTTP API. The proxy is the client of the queue engine. A session id in the `sf_session` cookie is still a bearer capability for that Redis record. Do not log it.
+The proxy and `POST /api/v1/queue/join` both call the queue engine. A session id is a bearer capability for that Redis record. Do not log it. `GET /api/v1/admission/status` does not consume a single-use token. `POST /api/v1/admission/validate` does.
 
 Redis holds every waiting and admitted session. Treat the Redis network as private. Losing Redis drops the queue. The engine does not keep a second copy in memory. A queue policy fails closed on a Redis error unless that policy sets `on_error: open`. Production also requires `SURGEFRONT_ALLOW_FAIL_OPEN=true` before a file may say that. Fail-open is logged. It is not the default.
 
@@ -58,4 +72,4 @@ The proxy does not terminate TLS. A route that streams or upgrades to WebSocket 
 
 ## Out of scope
 
-Authentication, authorization, a control API, and a waiting-room frontend are not implemented. The holding response is a 503, not a product page. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin.
+User passwords, browser sessions, a dashboard, a waiting-room page, and metrics are not implemented. The proxy holding response is a 503, not a product page. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies.
