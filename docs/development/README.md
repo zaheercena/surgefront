@@ -9,6 +9,8 @@ internal/logging/        slog setup and redaction
 internal/retry/          startup retries
 internal/storage/        PostgreSQL and Redis clients
 internal/queue/          Redis-backed waiting-room engine
+internal/admission/      HMAC admission tokens and single-use checks
+internal/proxy/          reverse proxy, routes, and upstream dial checks
 internal/migrate/        checksummed SQL runner
 internal/api/            health and readiness HTTP handlers
 internal/server/         listen and graceful shutdown
@@ -89,6 +91,9 @@ Unset variables use the default. An empty value is an error. The default environ
 | `SURGEFRONT_STARTUP_BACKOFF_MAX` | `5s` | must be at least the initial backoff |
 | `SURGEFRONT_READINESS_TIMEOUT` | `2s` | at most `30s` |
 | `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` | `30s` | `0` disables the idle sweeper, otherwise `1s` to `10m` |
+| `SURGEFRONT_PROXY_CONFIG` | unset | path to a proxy YAML file. Unset means health and readiness only |
+| `SURGEFRONT_TOKEN_KEYS` | unset | comma-separated `kid:standard-base64` secrets, 32 bytes each. The first key signs |
+| `SURGEFRONT_ALLOW_FAIL_OPEN` | `false` | production also requires this before a policy may set `on_error: open` |
 
 Durations use Go's `time.ParseDuration` syntax (`500ms`, `5s`, `30m`).
 

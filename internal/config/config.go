@@ -43,6 +43,9 @@ type Config struct {
 	Startup              Startup
 	ReadinessTimeout     time.Duration
 	QueueCleanupInterval time.Duration
+	ProxyConfig          string
+	TokenKeys            string
+	AllowFailOpen        bool
 }
 
 // HTTP is the public server configuration.
@@ -225,6 +228,17 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	cfg.ReadinessTimeout = l.duration("SURGEFRONT_READINESS_TIMEOUT", cfg.ReadinessTimeout, 30*time.Second, &errs)
 	cfg.QueueCleanupInterval = l.cleanupInterval(cfg.QueueCleanupInterval, &errs)
+	if v, ok, err := l.optional("SURGEFRONT_PROXY_CONFIG"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		cfg.ProxyConfig = v
+	}
+	if v, ok, err := l.optional("SURGEFRONT_TOKEN_KEYS"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		cfg.TokenKeys = v
+	}
+	cfg.AllowFailOpen = l.bool("SURGEFRONT_ALLOW_FAIL_OPEN", false, &errs)
 
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
