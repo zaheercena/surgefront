@@ -1,0 +1,122 @@
+// Package app composes the SurgeFront process.
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync/atomic"
+
+	"github.com/zaheercena/surgefront/internal/api"
+	"github.com/zaheercena/surgefront/internal/buildinfo"
+	"github.com/zaheercena/surgefront/internal/config"
+	"github.com/zaheercena/surgefront/internal/health"
+	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/migrate"
+	"github.com/zaheercena/surgefront/internal/server"
+	"github.com/zaheercena/surgefront/internal/storage/postgres"
+	redisdb "github.com/zaheercena/surgefront/internal/storage/redis"
+	"github.com/zaheercena/surgefront/migrations"
+)
+
+// App is one SurgeFront process.
+type App struct {
+	cfg    config.Config
+	logger *slog.Logger
+	bound  atomic.Value
+}
+
+// New returns an application. A nil logger writes JSON to stderr.
+func New(cfg config.Config, logger *slog.Logger) *App {
+	if logger == nil {
+		logger = logging.New(nil, cfg.Log.Level, cfg.Log.Format)
+	}
+	return &App{cfg: cfg, logger: logger}
+}
+
+// Migrate applies embedded SQL migrations and closes the database session.
+func (a *App) Migrate(ctx context.Context) error {
+	a.logPosture()
+	conn, err := postgres.Connect(ctx, a.logger, a.cfg.Database, a.cfg.Startup)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	if err := migrate.Apply(ctx, a.logger, conn, migrations.FS); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Serve connects dependencies and listens until ctx is canceled.
+// Liveness stays available when a dependency later fails. Readiness does not.
+// The process does not listen until both connections succeed.
+func (a *App) Serve(ctx context.Context) error {
+	a.logPosture()
+	pool, err := postgres.OpenPool(ctx, a.logger, a.cfg.Database, a.cfg.Startup)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	rdb, err := redisdb.Connect(ctx, a.logger, a.cfg.Redis, a.cfg.Startup)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rdb.Close() }()
+
+	a.logger.Info("dependencies connected",
+		"database", config.RedactURL(a.cfg.Database.URL),
+		"redis", config.RedactURL(a.cfg.Redis.URL),
+	)
+
+	handler := api.NewHandler(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{
+		health.CheckFunc{Label: "postgres", Fn: pool.Ping},
+		health.CheckFunc{Label: "redis", Fn: func(ctx context.Context) error {
+			return rdb.Ping(ctx).Err()
+		}},
+	})
+	httpServer := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: a.cfg.HTTP.ReadHeaderTimeout,
+		ReadTimeout:       a.cfg.HTTP.ReadTimeout,
+		WriteTimeout:      a.cfg.HTTP.WriteTimeout,
+		IdleTimeout:       a.cfg.HTTP.IdleTimeout,
+		ErrorLog:          slog.NewLogLogger(a.logger.Handler(), slog.LevelError),
+		MaxHeaderBytes:    64 << 10,
+	}
+	ln, err := net.Listen("tcp", a.cfg.HTTP.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	addr := ln.Addr().String()
+	a.bound.Store(addr)
+	a.logger.Info("http server listening", "addr", addr)
+	return server.Run(ctx, a.logger, httpServer, ln, a.cfg.HTTP.ShutdownTimeout)
+}
+
+func (a *App) logPosture() {
+	a.logger.Info("starting",
+		"version", buildinfo.Version,
+		"commit", buildinfo.Commit,
+		"env", string(a.cfg.Env),
+	)
+	if a.cfg.Env != config.EnvProduction {
+		a.logger.Warn("development mode allows insecure datastore transport")
+		return
+	}
+	if a.cfg.Database.AllowInsecure {
+		a.logger.Warn("insecure database connections are allowed")
+	}
+	if a.cfg.Redis.AllowInsecure {
+		a.logger.Warn("insecure redis connections are allowed")
+	}
+}
+
+// boundAddr is set after the listener is bound. Tests in this package read it.
+func (a *App) boundAddr() string {
+	v, _ := a.bound.Load().(string)
+	return v
+}

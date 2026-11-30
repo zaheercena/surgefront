@@ -1,0 +1,15 @@
+/bin/
+/dist/
+/coverage.out
+*.out
+*.test
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+tmp/
+vendor/
+node_modules/
+.next/

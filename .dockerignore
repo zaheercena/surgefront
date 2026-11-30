@@ -1,0 +1,10 @@
+.git
+.github
+bin
+docs
+*.md
+*_test.go
+.env
+.env.*
+tmp
+coverage.out
