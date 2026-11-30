@@ -2,7 +2,7 @@
 
 The queue engine in `internal/queue` is the waiting-room state machine. Redis is the only copy of that state. A process does not keep a queue in memory and does not admit anyone when Redis returns an error.
 
-The engine is not on the HTTP server. Join, status, leave, and admission are Go calls. A later phase can put them behind `/api/v1` and the proxy. Signed admission tokens are not issued. A session id is an opaque bearer value stored in Redis. Anyone who has the id can read it, refresh it, or leave it.
+The proxy in [proxy.md](proxy.md) is the caller. There is still no public `/api/v1` join, status, or leave route. The proxy issues an HMAC admission token after Redis has admitted the session, and it checks Redis again on the next request. A signature alone is not admission. The session id remains an opaque bearer value stored in Redis. Anyone who has the id can read that record, refresh it, or leave it.
 
 ## What one queue stores
 
@@ -76,10 +76,8 @@ Every join, status, touch, leave, admission, and explicit `Cleanup` removes expi
 
 `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` defaults to 30 seconds. `0` turns the sweeper off. The first pass waits for one interval. Shutdown stops the sweeper before the Redis client closes.
 
-## What this phase does not do
+## What the engine does not do
 
-- No HTTP join, status, or leave routes.
-- No signed, domain-bound, or revocable admission token.
-- No campaign or policy records in PostgreSQL.
-- No proxy enforcement.
+- No public HTTP join, status, or leave routes. The proxy calls the engine in process.
+- No campaign or policy records in PostgreSQL. A proxy policy name is the queue id, and an optional campaign string is only copied into the token.
 - No in-memory mode when Redis is down.

@@ -7,14 +7,21 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync/atomic"
 
+	goredis "github.com/redis/go-redis/v9"
+
+	"github.com/zaheercena/surgefront/internal/admission"
 	"github.com/zaheercena/surgefront/internal/api"
 	"github.com/zaheercena/surgefront/internal/buildinfo"
 	"github.com/zaheercena/surgefront/internal/config"
 	"github.com/zaheercena/surgefront/internal/health"
+	"github.com/zaheercena/surgefront/internal/httpx"
 	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/middleware"
 	"github.com/zaheercena/surgefront/internal/migrate"
+	proxypkg "github.com/zaheercena/surgefront/internal/proxy"
 	"github.com/zaheercena/surgefront/internal/queue"
 	"github.com/zaheercena/surgefront/internal/server"
 	"github.com/zaheercena/surgefront/internal/storage/postgres"
@@ -70,6 +77,7 @@ func (a *App) Serve(ctx context.Context) error {
 
 	cleanCtx, cleanCancel := context.WithCancel(ctx)
 	cleanDone := make(chan struct{})
+	var gate *proxypkg.Proxy
 	go func() {
 		defer close(cleanDone)
 		queue.New(rdb).RunCleaner(cleanCtx, a.logger, a.cfg.QueueCleanupInterval)
@@ -77,6 +85,9 @@ func (a *App) Serve(ctx context.Context) error {
 	defer func() {
 		cleanCancel()
 		<-cleanDone
+		if gate != nil {
+			<-gate.Done()
+		}
 	}()
 
 	cleanup := a.cfg.QueueCleanupInterval.String()
@@ -89,20 +100,44 @@ func (a *App) Serve(ctx context.Context) error {
 		"queue_cleanup", cleanup,
 	)
 
-	handler := api.NewHandler(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{
+	core := api.NewCore(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{
 		health.CheckFunc{Label: "postgres", Fn: pool.Ping},
 		health.CheckFunc{Label: "redis", Fn: func(ctx context.Context) error {
 			return rdb.Ping(ctx).Err()
 		}},
 	})
+	var proxyHandler http.Handler
+	if a.cfg.ProxyConfig != "" {
+		gate, err = a.startProxy(cleanCtx, rdb)
+		if err != nil {
+			return err
+		}
+		proxyHandler = gate
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/health" || r.URL.Path == "/api/v1/ready" {
+			core.ServeHTTP(w, r)
+			return
+		}
+		if proxyHandler != nil {
+			proxyHandler.ServeHTTP(w, r)
+			return
+		}
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "not found")
+	})
 	httpServer := &http.Server{
-		Handler:           handler,
+		Handler:           middleware.Wrap(a.logger, handler),
 		ReadHeaderTimeout: a.cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       a.cfg.HTTP.ReadTimeout,
 		WriteTimeout:      a.cfg.HTTP.WriteTimeout,
 		IdleTimeout:       a.cfg.HTTP.IdleTimeout,
 		ErrorLog:          slog.NewLogLogger(a.logger.Handler(), slog.LevelError),
 		MaxHeaderBytes:    64 << 10,
+	}
+	if proxyHandler != nil {
+		// Header timeout still applies. Body and stream deadlines are set per request.
+		httpServer.ReadTimeout = 0
+		httpServer.WriteTimeout = 0
 	}
 	ln, err := net.Listen("tcp", a.cfg.HTTP.Addr)
 	if err != nil {
@@ -112,6 +147,34 @@ func (a *App) Serve(ctx context.Context) error {
 	a.bound.Store(addr)
 	a.logger.Info("http server listening", "addr", addr)
 	return server.Run(ctx, a.logger, httpServer, ln, a.cfg.HTTP.ShutdownTimeout)
+}
+
+func (a *App) startProxy(ctx context.Context, rdb *goredis.Client) (*proxypkg.Proxy, error) {
+	raw, err := os.ReadFile(a.cfg.ProxyConfig)
+	if err != nil {
+		return nil, fmt.Errorf("proxy config: %w", err)
+	}
+	keys, err := admission.ParseKeys(a.cfg.TokenKeys)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := proxypkg.Parse(raw, a.cfg.Env, a.cfg.AllowFailOpen)
+	if err != nil {
+		return nil, err
+	}
+	gate, err := proxypkg.New(cfg, queue.New(rdb), rdb, keys, a.logger, a.cfg.Env, nil)
+	if err != nil {
+		return nil, err
+	}
+	primeCtx, primeCancel := context.WithTimeout(ctx, cfg.DialTimeout+cfg.ResponseHeaderTimeout)
+	gate.Prime(primeCtx)
+	primeCancel()
+	go gate.Run(ctx)
+	a.logger.Info("proxy configured", "domains", len(cfg.Domains), "upstreams", len(cfg.Upstreams))
+	if cfg.AllowLoopback {
+		a.logger.Warn("loopback upstreams are allowed")
+	}
+	return gate, nil
 }
 
 func (a *App) logPosture() {

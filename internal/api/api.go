@@ -17,16 +17,21 @@ import (
 // Health is liveness and does not touch dependencies.
 // Ready probes the supplied checkers and fails closed when none are configured.
 func NewHandler(logger *slog.Logger, version string, readinessTimeout time.Duration, checkers []health.Checker) http.Handler {
+	return middleware.Wrap(logger, NewCore(logger, version, readinessTimeout, checkers))
+}
+
+// NewCore is the health and readiness handler without middleware.
+// The process wraps it once so a proxy can share that middleware.
+func NewCore(logger *slog.Logger, version string, readinessTimeout time.Duration, checkers []health.Checker) http.Handler {
 	if readinessTimeout <= 0 {
 		readinessTimeout = 2 * time.Second
 	}
-	h := &handler{
+	return &handler{
 		logger:           logger,
 		version:          version,
 		readinessTimeout: readinessTimeout,
 		checkers:         checkers,
 	}
-	return middleware.Wrap(logger, h)
 }
 
 type handler struct {

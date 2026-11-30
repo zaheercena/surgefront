@@ -36,12 +36,26 @@ CI runs `govulncheck`. That does not replace review of changes that accept traff
 
 ## Queue state
 
-Queue operations live in the process. The HTTP server does not expose join, status, leave, or admission. Do not add those routes without authentication. A session id is a bearer capability for the queue record in Redis. The id is not a signed admission token, and the proxy cannot check it offline.
+There is no public join, status, or leave HTTP API. The proxy is the client of the queue engine. A session id in the `sf_session` cookie is still a bearer capability for that Redis record. Do not log it.
 
-Redis holds every waiting and admitted session. Treat the Redis network as private. Losing Redis drops the queue. The engine does not keep a second copy in memory and does not admit when a Redis command fails.
+Redis holds every waiting and admitted session. Treat the Redis network as private. Losing Redis drops the queue. The engine does not keep a second copy in memory. A queue policy fails closed on a Redis error unless that policy sets `on_error: open`. Production also requires `SURGEFRONT_ALLOW_FAIL_OPEN=true` before a file may say that. Fail-open is logged. It is not the default.
 
 The idle sweeper logs queue ids and counts. It does not log session ids.
 
-## Out of scope for this phase
+## Proxy
 
-Authentication, authorization, signed admission tokens, proxy SSRF controls, and origin lockdown are not implemented because the proxy and control API are not implemented. Do not treat this process as a traffic filter.
+`SURGEFRONT_PROXY_CONFIG` is operator configuration, not a request. An unknown host is not forwarded. Paths that encode a slash, a backslash, or a NUL, or that clean to a different path, are rejected.
+
+Upstream URLs are absolute `http` or `https` locations with no userinfo and no path. Each dial resolves the name and refuses the connection if any answer is unspecified, multicast, link-local, or in `0.0.0.0/8`. Loopback is refused in production. The dial uses an address from that check. The transport does not honor `HTTP_PROXY`. Production rejects `allow_loopback_upstreams` and `insecure_skip_verify`.
+
+Firewall each origin so only SurgeFront can open it. Trust `X-Forwarded-For` only from SurgeFront. `trusted_proxies` is the list of peers allowed to supply a prior forwarding header. Anyone else contributes only the socket address.
+
+Admission cookies are `sf_session` and `sf_admit`. Both are `HttpOnly` and `SameSite=Lax`, with no `Domain`. `Secure` is always set in production. They are removed from the `Cookie` header before the origin sees the request. The admission token is HMAC-SHA256. `SURGEFRONT_TOKEN_KEYS` is `kid:standard-base64` pairs. Each secret is 32 bytes. The first key signs and every key verifies. Removing a key id invalidates tokens it signed. The proxy still asks Redis whether the session is admitted, so a valid signature does not survive leave or expiry. Single-use tokens are consumed in Redis and a replay is rejected.
+
+Proxy error responses do not include upstream error text. Logs redact URL userinfo. Do not log cookies or tokens.
+
+The proxy does not terminate TLS. A route that streams or upgrades to WebSocket is not cut off by the request timeout. Other proxied requests are.
+
+## Out of scope
+
+Authentication, authorization, a control API, and a waiting-room frontend are not implemented. The holding response is a 503, not a product page. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin.

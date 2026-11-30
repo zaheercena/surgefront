@@ -1,20 +1,25 @@
 # Architecture
 
-SurgeFront is a modular monolith. One static binary, `surgefront`, runs the commands `serve`, `migrate`, `health`, and `version`. PostgreSQL holds durable state. Redis holds the waiting-room queue. The queue is a library inside the process. HTTP still exposes only health and readiness.
+SurgeFront is a modular monolith. One static binary, `surgefront`, runs the commands `serve`, `migrate`, `health`, and `version`. PostgreSQL holds durable state. Redis holds the waiting-room queue. When `SURGEFRONT_PROXY_CONFIG` is set, the same process proxies browser and API traffic to origins and enforces queue policies. Health and readiness stay on that listener and are not proxied.
 
 ```text
-operator
+client
+   │
+   ▼
+edge TLS
    │
    ▼
 surgefront serve ──► PostgreSQL 16   durable configuration and identity
         │
-        └──────────► Redis 7         ephemeral queue and session state
+        ├──────────► Redis 7         queue, sessions, single-use token ids
+        │
+        └──────────► origins         applications, unchanged
 
 GET /api/v1/health   process is running
 GET /api/v1/ready    both dependencies answer
 ```
 
-The intended production path is edge TLS and filtering, then this process, then origin applications. The process does not terminate TLS and does not proxy. Queue behavior is specified in [queue.md](queue.md).
+The process does not terminate TLS. Queue behavior is specified in [queue.md](queue.md). Proxy behavior is specified in [proxy.md](proxy.md). Without a proxy file, HTTP still exposes only health and readiness.
 
 ## Decisions
 
@@ -22,7 +27,7 @@ The intended production path is edge TLS and filtering, then this process, then 
 
 **Standard-library HTTP routing.** Two routes do not justify a router dependency. The handler matches paths explicitly so unknown routes return JSON and wrong methods return 405. A router can be introduced when the control API exists.
 
-**Environment configuration.** Process settings are `SURGEFRONT_*` variables. The versioned proxy YAML schema belongs with the proxy, when route matching and upstream allowlists are real.
+**Environment configuration.** Process settings are `SURGEFRONT_*` variables. Route tables live in the versioned proxy YAML file named by `SURGEFRONT_PROXY_CONFIG`. They are not stored in PostgreSQL yet.
 
 **PostgreSQL 16 and Redis 7.** The Compose file pins those major versions. Tests use PostgreSQL 16 through `embedded-postgres` so `go test` does not need Docker. Queue tests run Lua scripts against `miniredis`, which implements the commands those scripts use. That is not a substitute for a later pass against Redis 7.
 
@@ -36,7 +41,7 @@ The intended production path is edge TLS and filtering, then this process, then 
 
 **No metrics client yet.** Prometheus and OpenTelemetry arrive with traffic that produces real series. Empty counters would imply a product surface that does not exist.
 
-**Edge TLS.** The process listens for HTTP. Put TLS on the load balancer or an ingress proxy. Long-lived responses such as server-sent events will need a write-timeout exception; the server-wide write timeout is 30 seconds and is capped at 5 minutes.
+**Edge TLS.** The process listens for HTTP. Put TLS on the load balancer or an ingress proxy. With a proxy file loaded, the server-wide read and write timeouts are disabled so a stream or WebSocket is not cut off, and each non-stream request uses the file's `request_timeout`. Without a proxy file the server-wide write timeout stays at its default of 30 seconds, capped at 5 minutes.
 
 ## Consistency
 
@@ -54,6 +59,6 @@ The intended production path is edge TLS and filtering, then this process, then 
 | Event | Behavior |
 | --- | --- |
 | PostgreSQL or Redis is down at start | `serve` retries, then exits non-zero if the budget is spent. It has not listened yet. |
-| PostgreSQL or Redis fails later | The process stays up. `/api/v1/health` returns 200. `/api/v1/ready` returns 503. Queue operations return the Redis error and do not admit from memory. |
+| PostgreSQL or Redis fails later | The process stays up. `/api/v1/health` returns 200. `/api/v1/ready` returns 503. Queue operations return the Redis error and do not admit from memory. A proxy queue policy returns 503 unless that policy is explicitly fail-open. |
 | Migration lock is held | The waiter retries for 60 seconds, then exits with an error. |
 | Migration statement fails | The transaction rolls back. The version is not recorded. Fix the new file and run `migrate` again. |
