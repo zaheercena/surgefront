@@ -8,6 +8,7 @@ internal/config/         SURGEFRONT_* configuration
 internal/logging/        slog setup and redaction
 internal/retry/          startup retries
 internal/storage/        PostgreSQL and Redis clients
+internal/queue/          Redis-backed waiting-room engine
 internal/migrate/        checksummed SQL runner
 internal/api/            health and readiness HTTP handlers
 internal/server/         listen and graceful shutdown
@@ -24,7 +25,7 @@ go test -race ./...
 go vet ./...
 ```
 
-Database tests start PostgreSQL 16 with `embedded-postgres`. The first run downloads binaries into `$TMPDIR/surgefront-embedded-postgres`. Redis unit tests use `miniredis`. Neither test needs a Docker daemon.
+Database tests start PostgreSQL 16 with `embedded-postgres`. The first run downloads binaries into `$TMPDIR/surgefront-embedded-postgres`. Redis and queue tests use `miniredis`, including the Lua scripts that mutate queue state. Neither test needs a Docker daemon. `miniredis` is not Redis 7. A failure that appears only on Redis 7 will not show up here.
 
 Packages that need PostgreSQL start one server for the package and stop it when the package finishes. `go test ./...` can start the migration package and the app package at the same time. They use different ports and share the binary cache through a file lock.
 
@@ -87,6 +88,7 @@ Unset variables use the default. An empty value is an error. The default environ
 | `SURGEFRONT_STARTUP_BACKOFF` | `200ms` | |
 | `SURGEFRONT_STARTUP_BACKOFF_MAX` | `5s` | must be at least the initial backoff |
 | `SURGEFRONT_READINESS_TIMEOUT` | `2s` | at most `30s` |
+| `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` | `30s` | `0` disables the idle sweeper, otherwise `1s` to `10m` |
 
 Durations use Go's `time.ParseDuration` syntax (`500ms`, `5s`, `30m`).
 

@@ -4,7 +4,7 @@ Traffic orchestration infrastructure.
 
 SurgeFront is an open-source, self-hosted platform for controlling how requests enter applications. The product goal is a reverse proxy that can pass traffic through, hold it in a virtual waiting room, or reject it, without requiring changes to application code.
 
-This repository is the Phase 1 foundation. It does not yet proxy traffic, admit visitors, or provide a dashboard.
+This repository has the process foundation and a Redis-backed queue engine. It does not yet proxy traffic, expose a waiting-room HTTP API, or provide a dashboard.
 
 **Website:** [surgefront.braneiq.com](https://surgefront.braneiq.com)  
 **Module:** `github.com/zaheercena/surgefront`  
@@ -18,8 +18,9 @@ This repository is the Phase 1 foundation. It does not yet proxy traffic, admit 
 | PostgreSQL and Redis connectivity | Implemented |
 | Forward-only SQL migrations | Implemented |
 | `GET /api/v1/health` and `GET /api/v1/ready` | Implemented |
+| Distributed queue engine | Implemented in `internal/queue`. FIFO and priority queues, atomic admission, session expiry. No HTTP API and no signed tokens. |
 | Reverse proxy | Not started |
-| Virtual waiting room and admission tokens | Not started |
+| Waiting-room HTTP API and admission tokens | Not started |
 | Control API, campaigns, and policies | Not started |
 | Dashboard and waiting-room page | Not started |
 | Metrics, tracing, and load tests | Not started |
@@ -66,6 +67,7 @@ Development credentials in that file are rejected when `SURGEFRONT_ENV=productio
 
 - [Development](docs/development/README.md)
 - [Architecture](docs/architecture/overview.md)
+- [Queue engine](docs/architecture/queue.md)
 - [Docker Compose](docs/deployment/docker-compose.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

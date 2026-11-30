@@ -35,13 +35,14 @@ type Lookup func(key string) (string, bool)
 
 // Config is the validated process configuration.
 type Config struct {
-	Env              Env
-	HTTP             HTTP
-	Database         Database
-	Redis            Redis
-	Log              Log
-	Startup          Startup
-	ReadinessTimeout time.Duration
+	Env                  Env
+	HTTP                 HTTP
+	Database             Database
+	Redis                Redis
+	Log                  Log
+	Startup              Startup
+	ReadinessTimeout     time.Duration
+	QueueCleanupInterval time.Duration
 }
 
 // HTTP is the public server configuration.
@@ -126,7 +127,8 @@ func Load(lookup Lookup) (Config, error) {
 			InitialBackoff: 200 * time.Millisecond,
 			MaxBackoff:     5 * time.Second,
 		},
-		ReadinessTimeout: 2 * time.Second,
+		ReadinessTimeout:     2 * time.Second,
+		QueueCleanupInterval: 30 * time.Second,
 	}
 
 	if v, ok, err := l.optional("SURGEFRONT_ENV"); err != nil {
@@ -222,6 +224,7 @@ func Load(lookup Lookup) (Config, error) {
 		errs = append(errs, errors.New("SURGEFRONT_STARTUP_BACKOFF_MAX must be greater than or equal to SURGEFRONT_STARTUP_BACKOFF"))
 	}
 	cfg.ReadinessTimeout = l.duration("SURGEFRONT_READINESS_TIMEOUT", cfg.ReadinessTimeout, 30*time.Second, &errs)
+	cfg.QueueCleanupInterval = l.cleanupInterval(cfg.QueueCleanupInterval, &errs)
 
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
@@ -307,6 +310,31 @@ func (l loader) duration(key string, fallback, max time.Duration, errs *[]error)
 	}
 	if d > max {
 		*errs = append(*errs, fmt.Errorf("%s must be at most %s", key, max))
+		return fallback
+	}
+	return d
+}
+
+func (l loader) cleanupInterval(fallback time.Duration, errs *[]error) time.Duration {
+	const key = "SURGEFRONT_QUEUE_CLEANUP_INTERVAL"
+	v, ok, err := l.optional(key)
+	if err != nil {
+		*errs = append(*errs, err)
+		return fallback
+	}
+	if !ok {
+		return fallback
+	}
+	if v == "0" {
+		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s: %w", key, err))
+		return fallback
+	}
+	if d < time.Second || d > 10*time.Minute {
+		*errs = append(*errs, errors.New("SURGEFRONT_QUEUE_CLEANUP_INTERVAL must be 0 or between 1s and 10m"))
 		return fallback
 	}
 	return d

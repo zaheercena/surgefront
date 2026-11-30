@@ -16,8 +16,8 @@ func TestLoadDefaultsRequireProductionDependencies(t *testing.T) {
 	if cfg.Env != config.EnvProduction || cfg.HTTP.Addr != ":8080" || cfg.Log.Format != "json" {
 		t.Fatalf("defaults = %+v", cfg)
 	}
-	if cfg.HTTP.ReadHeaderTimeout != 5*time.Second || cfg.Startup.Attempts != 10 {
-		t.Fatalf("timeouts = %+v startup = %+v", cfg.HTTP, cfg.Startup)
+	if cfg.HTTP.ReadHeaderTimeout != 5*time.Second || cfg.Startup.Attempts != 10 || cfg.QueueCleanupInterval != 30*time.Second {
+		t.Fatalf("timeouts = %+v startup = %+v cleanup = %s", cfg.HTTP, cfg.Startup, cfg.QueueCleanupInterval)
 	}
 	if err := cfg.Validate(config.Needs{Database: true, Redis: true}); err == nil {
 		t.Fatal("expected missing dependency URLs")
@@ -149,6 +149,23 @@ func TestMigrateDoesNotRequireRedis(t *testing.T) {
 	}
 	if err := cfg.Validate(config.Needs{Database: true}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestQueueCleanupInterval(t *testing.T) {
+	cfg, err := config.Load(config.MapLookup(map[string]string{
+		"SURGEFRONT_QUEUE_CLEANUP_INTERVAL": "0",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.QueueCleanupInterval != 0 {
+		t.Fatalf("interval = %s", cfg.QueueCleanupInterval)
+	}
+	if _, err := config.Load(config.MapLookup(map[string]string{
+		"SURGEFRONT_QUEUE_CLEANUP_INTERVAL": "500ms",
+	})); err == nil {
+		t.Fatal("expected interval below 1s to fail")
 	}
 }
 

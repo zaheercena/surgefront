@@ -1,6 +1,6 @@
 # Architecture
 
-SurgeFront is a modular monolith. One static binary, `surgefront`, runs the commands `serve`, `migrate`, `health`, and `version`. PostgreSQL holds durable state. Redis is connected and checked now; queue state is not stored yet.
+SurgeFront is a modular monolith. One static binary, `surgefront`, runs the commands `serve`, `migrate`, `health`, and `version`. PostgreSQL holds durable state. Redis holds the waiting-room queue. The queue is a library inside the process. HTTP still exposes only health and readiness.
 
 ```text
 operator
@@ -8,13 +8,13 @@ operator
    ▼
 surgefront serve ──► PostgreSQL 16   durable configuration and identity
         │
-        └──────────► Redis 7         reserved for ephemeral queue state
+        └──────────► Redis 7         ephemeral queue and session state
 
 GET /api/v1/health   process is running
 GET /api/v1/ready    both dependencies answer
 ```
 
-The intended production path is edge TLS and filtering, then this process, then origin applications. Phase 1 does not terminate TLS and does not proxy.
+The intended production path is edge TLS and filtering, then this process, then origin applications. The process does not terminate TLS and does not proxy. Queue behavior is specified in [queue.md](queue.md).
 
 ## Decisions
 
@@ -22,9 +22,9 @@ The intended production path is edge TLS and filtering, then this process, then 
 
 **Standard-library HTTP routing.** Two routes do not justify a router dependency. The handler matches paths explicitly so unknown routes return JSON and wrong methods return 405. A router can be introduced when the control API exists.
 
-**Environment configuration.** Phase 1 settings are `SURGEFRONT_*` variables. The versioned proxy YAML schema belongs with the proxy, when route matching and upstream allowlists are real.
+**Environment configuration.** Process settings are `SURGEFRONT_*` variables. The versioned proxy YAML schema belongs with the proxy, when route matching and upstream allowlists are real.
 
-**PostgreSQL 16 and Redis 7.** The Compose file pins those major versions. Tests use PostgreSQL 16 through `embedded-postgres` so `go test` does not need Docker. Redis tests use `miniredis` for Ping. Queue semantics will need a real Redis integration test; Ping does not prove them.
+**PostgreSQL 16 and Redis 7.** The Compose file pins those major versions. Tests use PostgreSQL 16 through `embedded-postgres` so `go test` does not need Docker. Queue tests run Lua scripts against `miniredis`, which implements the commands those scripts use. That is not a substitute for a later pass against Redis 7.
 
 **Forward-only migrations.** Files live in `migrations/NNNN_name.up.sql` and are embedded in the binary. Each file runs in one transaction. `schema_migrations` stores the version, name, and SHA-256 of the file bytes. A checksum mismatch, a renamed file, a missing applied file, or a new file older than the newest applied version stops the migrator. `serve` does not migrate. An advisory lock (`pg_try_advisory_lock`) serializes migrators. `BEGIN`, `COMMIT`, `VACUUM`, and `CONCURRENTLY` are rejected because they do not work inside that transaction. Down migrations are not provided; operators move forward with a new file.
 
@@ -47,13 +47,13 @@ The intended production path is edge TLS and filtering, then this process, then 
 | Checksums | Applied SQL must match the binary. Silent edits are refused. |
 | Startup | Transient connection errors retry with full jitter. Context cancellation stops the retry. |
 | Readiness | Checks run in parallel under `SURGEFRONT_READINESS_TIMEOUT`. One failure fails the probe. An empty checker list is not ready. |
-| Queue ordering | Not claimed. There is no queue. |
+| Queue ordering | Strict among clients of one Redis primary. See [queue.md](queue.md). |
 
 ## Dependency outage
 
 | Event | Behavior |
 | --- | --- |
 | PostgreSQL or Redis is down at start | `serve` retries, then exits non-zero if the budget is spent. It has not listened yet. |
-| PostgreSQL or Redis fails later | The process stays up. `/api/v1/health` returns 200. `/api/v1/ready` returns 503. |
+| PostgreSQL or Redis fails later | The process stays up. `/api/v1/health` returns 200. `/api/v1/ready` returns 503. Queue operations return the Redis error and do not admit from memory. |
 | Migration lock is held | The waiter retries for 60 seconds, then exits with an error. |
 | Migration statement fails | The transaction rolls back. The version is not recorded. Fix the new file and run `migrate` again. |
