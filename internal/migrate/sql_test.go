@@ -58,31 +58,33 @@ func TestValidateStatement(t *testing.T) {
 	}
 }
 
-func TestIdentityMigrationSplitsCleanly(t *testing.T) {
+func TestMigrationsSplitCleanly(t *testing.T) {
 	files, err := Load(migrations.FS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || files[0].Version != 1 || files[0].Name != "identity" {
-		t.Fatalf("files = %#v", files)
-	}
-	stmts, err := Split(files[0].SQL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(stmts) < 8 {
-		t.Fatalf("identity migration has %d statements", len(stmts))
+	if len(files) != 2 || files[0].Version != 1 || files[0].Name != "identity" || files[1].Version != 2 || files[1].Name != "control" {
+		t.Fatalf("files = %d", len(files))
 	}
 	var sawFunction bool
-	for i, stmt := range stmts {
-		if err := validateStatement(stmt); err != nil {
-			t.Fatalf("statement %d: %v\n%s", i+1, err, stmt)
+	for _, file := range files {
+		stmts, err := Split(file.SQL)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if strings.Contains(stmt, "surgefront_set_updated_at") && strings.Contains(stmt, "RETURN NEW") {
-			sawFunction = true
+		if len(stmts) < 8 {
+			t.Fatalf("%s has %d statements", file.Name, len(stmts))
 		}
-		if strings.TrimSpace(stmt) == "RETURN NEW" {
-			t.Fatal("function body was split")
+		for i, stmt := range stmts {
+			if err := validateStatement(stmt); err != nil {
+				t.Fatalf("%s statement %d: %v\n%s", file.Name, i+1, err, stmt)
+			}
+			if strings.Contains(stmt, "surgefront_set_updated_at") && strings.Contains(stmt, "RETURN NEW") {
+				sawFunction = true
+			}
+			if strings.TrimSpace(stmt) == "RETURN NEW" {
+				t.Fatal("function body was split")
+			}
 		}
 	}
 	if !sawFunction {

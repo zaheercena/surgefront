@@ -78,6 +78,6 @@ Every join, status, touch, leave, admission, and explicit `Cleanup` removes expi
 
 ## What the engine does not do
 
-- No public HTTP join, status, or leave routes. The proxy calls the engine in process.
-- No campaign or policy records in PostgreSQL. A proxy policy name is the queue id, and an optional campaign string is only copied into the token.
+- No HTTP routes of its own. The proxy and the admission API call the engine in process. A YAML policy name is the queue id. An admission policy uses its UUID as the queue id.
+- No knowledge of campaigns. The admission API selects a policy, then calls the engine. The proxy copies an optional campaign string into the token and does not read PostgreSQL.
 - No in-memory mode when Redis is down.

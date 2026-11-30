@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -52,6 +54,39 @@ func newDialer(allowLoopback bool, timeout time.Duration, lookup lookupFunc) fun
 		dialer := net.Dialer{Timeout: timeout}
 		return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 	}
+}
+
+// ParseUpstreamURL checks the URL shape and literal addresses.
+// A hostname is accepted here. The proxy resolves it again on every dial and
+// refuses the connection if any answer is blocked.
+func ParseUpstreamURL(raw string, allowLoopback bool) error {
+	u, err := url.Parse(raw)
+	if err != nil || !u.IsAbs() || u.Hostname() == "" || u.Host == "" {
+		return errors.New("upstream url must be an absolute http or https url")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("upstream url must be http or https")
+	}
+	if u.User != nil {
+		return errors.New("upstream url must not include userinfo")
+	}
+	if u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("upstream url must not include a path, query, or fragment")
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		if !allowLoopback {
+			return ErrUpstreamBlocked
+		}
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && !ipAllowed(ip, allowLoopback) {
+		return ErrUpstreamBlocked
+	}
+	if net.ParseIP(host) == nil && strings.ContainsAny(host, " /\\@") {
+		return errors.New("upstream host is invalid")
+	}
+	return nil
 }
 
 func ipAllowed(ip net.IP, allowLoopback bool) bool {

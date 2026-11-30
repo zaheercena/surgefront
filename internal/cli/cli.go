@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -26,11 +27,14 @@ const usageText = `surgefront — traffic orchestration infrastructure
 Usage:
   surgefront serve
   surgefront migrate
+  surgefront org create --name NAME --slug SLUG
+  surgefront apikey create --org SLUG --name NAME --scopes SCOPE[,SCOPE]
   surgefront health [--url URL] [--ready] [--timeout 3s]
   surgefront version
 
-serve and migrate read SURGEFRONT_* environment variables.
+serve, migrate, org, and apikey read SURGEFRONT_* environment variables.
 health does not. By default it probes the local liveness endpoint.
+Scopes are control:read, control:write, admission, and keys:manage.
 `
 
 // Run executes one command and returns a process exit code.
@@ -44,6 +48,10 @@ func Run(args []string, stdout, stderr io.Writer, lookup config.Lookup) int {
 		return runServe(args[1:], stderr, lookup)
 	case "migrate":
 		return runMigrate(args[1:], stderr, lookup)
+	case "org":
+		return runOrg(args[1:], stdout, stderr, lookup)
+	case "apikey":
+		return runAPIKey(args[1:], stdout, stderr, lookup)
 	case "health":
 		return runHealth(args[1:], stderr, lookup)
 	case "version", "--version", "-version":
@@ -215,4 +223,85 @@ func probe(target string, timeout time.Duration) error {
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func runOrg(args []string, stdout, stderr io.Writer, lookup config.Lookup) int {
+	if len(args) == 0 || args[0] != "create" {
+		fmt.Fprintln(stderr, "usage: surgefront org create --name NAME --slug SLUG")
+		return 2
+	}
+	fs := flag.NewFlagSet("org create", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "organization name")
+	slug := fs.String("slug", "", "organization slug")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if strings.TrimSpace(*name) == "" || strings.TrimSpace(*slug) == "" || fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "usage: surgefront org create --name NAME --slug SLUG")
+		return 2
+	}
+	cfg, code := load(stderr, lookup, config.Needs{Database: true})
+	if code != 0 {
+		return code
+	}
+	logger := logging.New(stderr, cfg.Log.Level, cfg.Log.Format)
+	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
+	defer stop()
+	id, err := app.New(cfg, logger).CreateOrganization(ctx, *name, *slug)
+	if err != nil {
+		logger.Error("organization create failed", "error", logging.Redact(err.Error()))
+		return 1
+	}
+	if err := json.NewEncoder(stdout).Encode(map[string]string{"id": id, "slug": strings.TrimSpace(*slug)}); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runAPIKey(args []string, stdout, stderr io.Writer, lookup config.Lookup) int {
+	if len(args) == 0 || args[0] != "create" {
+		fmt.Fprintln(stderr, "usage: surgefront apikey create --org SLUG --name NAME --scopes SCOPE[,SCOPE]")
+		return 2
+	}
+	fs := flag.NewFlagSet("apikey create", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	org := fs.String("org", "", "organization slug")
+	name := fs.String("name", "", "key name")
+	scopes := fs.String("scopes", "", "comma-separated scopes")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if strings.TrimSpace(*org) == "" || strings.TrimSpace(*name) == "" || strings.TrimSpace(*scopes) == "" || fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "usage: surgefront apikey create --org SLUG --name NAME --scopes SCOPE[,SCOPE]")
+		return 2
+	}
+	cfg, code := load(stderr, lookup, config.Needs{Database: true})
+	if code != 0 {
+		return code
+	}
+	logger := logging.New(stderr, cfg.Log.Level, cfg.Log.Format)
+	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
+	defer stop()
+	key, err := app.New(cfg, logger).IssueAPIKey(ctx, strings.TrimSpace(*org), *name, splitScopes(*scopes))
+	if err != nil {
+		logger.Error("api key create failed", "error", logging.Redact(err.Error()))
+		return 1
+	}
+	if err := json.NewEncoder(stdout).Encode(key); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func splitScopes(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }

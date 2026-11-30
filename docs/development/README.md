@@ -11,8 +11,10 @@ internal/storage/        PostgreSQL and Redis clients
 internal/queue/          Redis-backed waiting-room engine
 internal/admission/      HMAC admission tokens and single-use checks
 internal/proxy/          reverse proxy, routes, and upstream dial checks
+internal/control/        PostgreSQL control plane and admission decisions
 internal/migrate/        checksummed SQL runner
-internal/api/            health and readiness HTTP handlers
+internal/api/            HTTP API, health, and readiness
+api/                     embedded OpenAPI document
 internal/server/         listen and graceful shutdown
 internal/app/            wires a command together
 internal/cli/            command dispatch
@@ -91,7 +93,7 @@ Unset variables use the default. An empty value is an error. The default environ
 | `SURGEFRONT_STARTUP_BACKOFF_MAX` | `5s` | must be at least the initial backoff |
 | `SURGEFRONT_READINESS_TIMEOUT` | `2s` | at most `30s` |
 | `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` | `30s` | `0` disables the idle sweeper, otherwise `1s` to `10m` |
-| `SURGEFRONT_PROXY_CONFIG` | unset | path to a proxy YAML file. Unset means health and readiness only |
+| `SURGEFRONT_PROXY_CONFIG` | unset | path to a proxy YAML file. Unset means non-API paths are `not_found`. `/api/` stays on the control API |
 | `SURGEFRONT_TOKEN_KEYS` | unset | comma-separated `kid:standard-base64` secrets, 32 bytes each. The first key signs |
 | `SURGEFRONT_ALLOW_FAIL_OPEN` | `false` | production also requires this before a policy may set `on_error: open` |
 
@@ -103,7 +105,7 @@ URL userinfo must be percent-encoded when the password contains reserved charact
 
 ## Migrations
 
-Add `migrations/0002_something.up.sql`. Use four digits, then a lowercase name of letters, digits, and underscores. Keep statements free of transaction control. Dollar quotes are the way to write function bodies.
+The next file is `migrations/0003_something.up.sql`. `0001_identity` and `0002_control` are already applied by current binaries. Use four digits, then a lowercase name of letters, digits, and underscores. Keep statements free of transaction control. Dollar quotes are the way to write function bodies. PostgreSQL `CHECK` constraints cannot contain subqueries.
 
 `surgefront migrate` embeds whatever SQL was compiled into that binary. A database migrated by a newer binary can refuse an older binary when a checksum or a later version does not match.
 

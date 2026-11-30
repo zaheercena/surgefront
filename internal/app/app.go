@@ -16,8 +16,8 @@ import (
 	"github.com/zaheercena/surgefront/internal/api"
 	"github.com/zaheercena/surgefront/internal/buildinfo"
 	"github.com/zaheercena/surgefront/internal/config"
+	"github.com/zaheercena/surgefront/internal/control"
 	"github.com/zaheercena/surgefront/internal/health"
-	"github.com/zaheercena/surgefront/internal/httpx"
 	"github.com/zaheercena/surgefront/internal/logging"
 	"github.com/zaheercena/surgefront/internal/middleware"
 	"github.com/zaheercena/surgefront/internal/migrate"
@@ -100,31 +100,31 @@ func (a *App) Serve(ctx context.Context) error {
 		"queue_cleanup", cleanup,
 	)
 
-	core := api.NewCore(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{
-		health.CheckFunc{Label: "postgres", Fn: pool.Ping},
-		health.CheckFunc{Label: "redis", Fn: func(ctx context.Context) error {
-			return rdb.Ping(ctx).Err()
-		}},
-	})
+	keys, err := admission.ParseKeys(a.cfg.TokenKeys)
+	if err != nil {
+		return err
+	}
 	var proxyHandler http.Handler
 	if a.cfg.ProxyConfig != "" {
-		gate, err = a.startProxy(cleanCtx, rdb)
+		gate, err = a.startProxy(cleanCtx, rdb, keys)
 		if err != nil {
 			return err
 		}
 		proxyHandler = gate
 	}
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/health" || r.URL.Path == "/api/v1/ready" {
-			core.ServeHTTP(w, r)
-			return
-		}
-		if proxyHandler != nil {
-			proxyHandler.ServeHTTP(w, r)
-			return
-		}
-		httpx.WriteError(w, http.StatusNotFound, "not_found", "not found")
-	})
+	apiHandler := api.NewServer(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{
+		health.CheckFunc{Label: "postgres", Fn: pool.Ping},
+		health.CheckFunc{Label: "redis", Fn: func(ctx context.Context) error {
+			return rdb.Ping(ctx).Err()
+		}},
+	}, control.New(control.Options{
+		Pool:          pool,
+		Redis:         rdb,
+		Keys:          keys,
+		AllowFailOpen: a.cfg.AllowFailOpen,
+		Logger:        a.logger,
+	}))
+	handler := api.Dispatch(apiHandler, proxyHandler)
 	httpServer := &http.Server{
 		Handler:           middleware.Wrap(a.logger, handler),
 		ReadHeaderTimeout: a.cfg.HTTP.ReadHeaderTimeout,
@@ -149,14 +149,10 @@ func (a *App) Serve(ctx context.Context) error {
 	return server.Run(ctx, a.logger, httpServer, ln, a.cfg.HTTP.ShutdownTimeout)
 }
 
-func (a *App) startProxy(ctx context.Context, rdb *goredis.Client) (*proxypkg.Proxy, error) {
+func (a *App) startProxy(ctx context.Context, rdb *goredis.Client, keys admission.Keys) (*proxypkg.Proxy, error) {
 	raw, err := os.ReadFile(a.cfg.ProxyConfig)
 	if err != nil {
 		return nil, fmt.Errorf("proxy config: %w", err)
-	}
-	keys, err := admission.ParseKeys(a.cfg.TokenKeys)
-	if err != nil {
-		return nil, err
 	}
 	cfg, err := proxypkg.Parse(raw, a.cfg.Env, a.cfg.AllowFailOpen)
 	if err != nil {
@@ -193,6 +189,26 @@ func (a *App) logPosture() {
 	if a.cfg.Redis.AllowInsecure {
 		a.logger.Warn("insecure redis connections are allowed")
 	}
+}
+
+// CreateOrganization inserts a tenant. Run migrate before calling it.
+func (a *App) CreateOrganization(ctx context.Context, name, slug string) (string, error) {
+	pool, err := postgres.OpenPool(ctx, a.logger, a.cfg.Database, a.cfg.Startup)
+	if err != nil {
+		return "", err
+	}
+	defer pool.Close()
+	return control.CreateOrganization(ctx, pool, name, slug)
+}
+
+// IssueAPIKey creates an API key and returns the secret once.
+func (a *App) IssueAPIKey(ctx context.Context, orgSlug, name string, scopes []string) (control.APIKey, error) {
+	pool, err := postgres.OpenPool(ctx, a.logger, a.cfg.Database, a.cfg.Startup)
+	if err != nil {
+		return control.APIKey{}, err
+	}
+	defer pool.Close()
+	return control.IssueAPIKey(ctx, pool, orgSlug, name, scopes)
 }
 
 // boundAddr is set after the listener is bound. Tests in this package read it.
