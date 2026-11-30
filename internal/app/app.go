@@ -15,6 +15,7 @@ import (
 	"github.com/zaheercena/surgefront/internal/health"
 	"github.com/zaheercena/surgefront/internal/logging"
 	"github.com/zaheercena/surgefront/internal/migrate"
+	"github.com/zaheercena/surgefront/internal/queue"
 	"github.com/zaheercena/surgefront/internal/server"
 	"github.com/zaheercena/surgefront/internal/storage/postgres"
 	redisdb "github.com/zaheercena/surgefront/internal/storage/redis"
@@ -67,9 +68,25 @@ func (a *App) Serve(ctx context.Context) error {
 	}
 	defer func() { _ = rdb.Close() }()
 
+	cleanCtx, cleanCancel := context.WithCancel(ctx)
+	cleanDone := make(chan struct{})
+	go func() {
+		defer close(cleanDone)
+		queue.New(rdb).RunCleaner(cleanCtx, a.logger, a.cfg.QueueCleanupInterval)
+	}()
+	defer func() {
+		cleanCancel()
+		<-cleanDone
+	}()
+
+	cleanup := a.cfg.QueueCleanupInterval.String()
+	if a.cfg.QueueCleanupInterval == 0 {
+		cleanup = "disabled"
+	}
 	a.logger.Info("dependencies connected",
 		"database", config.RedactURL(a.cfg.Database.URL),
 		"redis", config.RedactURL(a.cfg.Redis.URL),
+		"queue_cleanup", cleanup,
 	)
 
 	handler := api.NewHandler(a.logger, buildinfo.Version, a.cfg.ReadinessTimeout, []health.Checker{

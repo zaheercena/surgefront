@@ -34,6 +34,14 @@ Credentials belong in the environment or a secret manager. Do not commit them. L
 
 CI runs `govulncheck`. That does not replace review of changes that accept traffic.
 
+## Queue state
+
+Queue operations live in the process. The HTTP server does not expose join, status, leave, or admission. Do not add those routes without authentication. A session id is a bearer capability for the queue record in Redis. The id is not a signed admission token, and the proxy cannot check it offline.
+
+Redis holds every waiting and admitted session. Treat the Redis network as private. Losing Redis drops the queue. The engine does not keep a second copy in memory and does not admit when a Redis command fails.
+
+The idle sweeper logs queue ids and counts. It does not log session ids.
+
 ## Out of scope for this phase
 
-Authentication, authorization, admission tokens, proxy SSRF controls, and origin lockdown are not implemented because the proxy and control API are not implemented. Do not treat this process as a traffic filter.
+Authentication, authorization, signed admission tokens, proxy SSRF controls, and origin lockdown are not implemented because the proxy and control API are not implemented. Do not treat this process as a traffic filter.
