@@ -1,0 +1,29 @@
+{{- if not .Values.existingSecret }}
+{{- fail "existingSecret is required. Create a Secret for the database URL, Redis URL, and token keys." }}
+{{- end }}
+{{- if and .Values.proxy.enabled (not .Values.proxy.config) }}
+{{- fail "proxy.config is required when proxy.enabled is true" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "surgefront.labels" . | nindent 4 }}
+data:
+  SURGEFRONT_ENV: production
+  SURGEFRONT_HTTP_ADDR: ":8080"
+  SURGEFRONT_LOG_FORMAT: json
+  SURGEFRONT_LOG_LEVEL: info
+{{- if .Values.proxy.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-proxy
+  labels:
+    {{- include "surgefront.labels" . | nindent 4 }}
+data:
+  proxy.yaml: |
+{{ .Values.proxy.config | indent 4 }}
+{{- end }}

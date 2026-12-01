@@ -1,0 +1,17 @@
+{
+  "name": "surgefront",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client for the SurgeFront control and admission API. Not published to npm.",
+  "type": "module",
+  "exports": {
+    ".": "./client.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0"
+}

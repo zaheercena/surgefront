@@ -1,0 +1,36 @@
+# Example Prometheus, Grafana, and an OpenTelemetry collector.
+# This stack was not started here. It does not replace Docker Compose for SurgeFront.
+# Bind addresses stay on 127.0.0.1.
+
+name: surgefront-observability
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../docs/operations/grafana-dashboard.json:/var/lib/grafana/dashboards/surgefront.json:ro
+
+  otel:
+    image: otel/opentelemetry-collector:0.115.0
+    command: ["--config=/etc/otel/config.yaml"]
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./otel-collector.yaml:/etc/otel/config.yaml:ro

@@ -1,0 +1,5 @@
+SurgeFront is installed as {{ .Release.Name }}.
+Each pod runs migrate before serve. Readiness is GET /api/v1/ready.
+The image does not include the dashboard. SURGEFRONT_DASHBOARD stays unset.
+The metrics path is not an API-key route. Put SURGEFRONT_METRICS_TOKEN in the existing Secret when you scrape it.
+This chart was not installed by the commit that added it.

@@ -25,6 +25,8 @@ This repository has the process foundation, a Redis-backed queue engine, a rever
 | Dashboard | Implemented. A static Next.js UI is served at `/dashboard` when `SURGEFRONT_DASHBOARD` points at its export directory. It uses an API key in `sessionStorage`. |
 | Metrics and tracing | Implemented. `GET /api/v1/metrics` is Prometheus text. Trace ids follow W3C `traceparent`, and `SURGEFRONT_OTLP_ENDPOINT` exports OTLP/HTTP JSON. The dashboard does not graph those series. |
 | Load tests | k6 scripts are in `tests/load`. This repository does not publish a throughput number from them. |
+| Deployment examples | Terraform for ECS Fargate, Kubernetes manifests, and a Helm chart. They were not applied. |
+| Client SDKs | Go module `sdk/go` and JavaScript module `sdk/js`. The proxy does not require them. |
 
 ## Verify the foundation
 
@@ -81,5 +83,9 @@ Development credentials in that file are rejected when `SURGEFRONT_ENV=productio
 - [Backup and recovery](docs/operations/backup.md)
 - [Upgrades](docs/operations/upgrade.md)
 - [Docker Compose](docs/deployment/docker-compose.md)
+- [ECS Fargate](docs/deployment/ecs.md)
+- [Kubernetes and Helm](docs/deployment/kubernetes.md)
+- [Prometheus and Grafana examples](docs/deployment/observability.md)
+- [Protect one route](docs/integration/one-route.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

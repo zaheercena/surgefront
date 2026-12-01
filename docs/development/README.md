@@ -20,6 +20,10 @@ internal/server/         listen and graceful shutdown
 internal/app/            wires a command together
 internal/cli/            command dispatch
 migrations/              SQL files embedded in the binary
+sdk/go/                  Go client for the control API
+sdk/js/                  JavaScript client for the control API
+examples/                proxy file and admission programs
+deploy/                  ECS Terraform, Kubernetes, Helm, and observability examples
 ```
 
 ## Tests

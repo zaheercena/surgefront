@@ -11,5 +11,8 @@
 .vscode/
 tmp/
 vendor/
+.terraform/
+*.tfstate
+*.tfstate.*
 node_modules/
 .next/

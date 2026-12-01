@@ -22,7 +22,7 @@ Each SurgeFront process exposes its own series. Prometheus adds them across inst
 
 Labels do not include session ids, hosts, tokens, or raw URLs. Queue gauges keep 256 ids. Further ids increment `surgefront_queue_series_dropped_total` and do not create a series. A join that admits inside the join script is not in the wait histogram. The histogram records grants made by `Admit`.
 
-An example Grafana dashboard is `grafana-dashboard.json` in this directory. It is a file to import. This repository does not run Grafana.
+An example Grafana dashboard is `grafana-dashboard.json` in this directory. `deploy/observability` can load it into Grafana with Prometheus and a collector. That compose file was not started. See [the deployment example](../deployment/observability.md).
 
 ## Traces
 

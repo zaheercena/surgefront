@@ -11,3 +11,4 @@
 - Public waiting room served by the proxy for queued browsers: branded page, queue position, server-sent updates, polling fallback, and a redirect back to the original path after admission.
 - Management dashboard at `/dashboard`, served from `SURGEFRONT_DASHBOARD`. It signs in with an API key and reads the control API. `GET /api/v1/principal`, `GET /api/v1/queues`, and `/api/v1/members` support that UI.
 - Prometheus metrics at `GET /api/v1/metrics`, W3C trace propagation, and optional OTLP/HTTP export. Access logs redact queue-status session ids. k6 scripts live in `tests/load` and have no published throughput result.
+- ECS Fargate Terraform, Kubernetes manifests, a Helm chart, and a Prometheus, Grafana, and collector example. None of those were applied. Go and JavaScript clients for the admission API live in `sdk/go` and `sdk/js`.

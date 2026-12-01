@@ -84,6 +84,10 @@ Membership roles are stored and shown. They are not consulted for API authorizat
 
 Access logs replace `/api/v1/queue/status/{sessionID}` with `/api/v1/queue/status/:id`. Trace spans use that same route value.
 
+## Deployment examples
+
+The Terraform module, Kubernetes manifests, and Helm chart do not contain database URLs or token keys. Those belong in Secrets Manager or a Kubernetes Secret created outside the manifests. A public load balancer requires an ACM certificate. Plaintext HTTP is off until `allow_insecure_listener` is set. Task and pod egress is limited to DNS, 443, PostgreSQL, and Redis, plus any extra ports you add. The dashboard files are not in the container image.
+
 ## Out of scope
 
-User passwords are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows. The dashboard reads the control API. It does not make the proxy reload database policies. Grafana is an example file, not a running stack.
+User passwords are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows. The dashboard reads the control API. It does not make the proxy reload database policies. Prometheus, Grafana, and the collector example were not started. The Grafana dashboard file is imported by that example when an operator runs it.
