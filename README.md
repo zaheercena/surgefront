@@ -4,7 +4,7 @@ Traffic orchestration infrastructure.
 
 SurgeFront is an open-source, self-hosted platform for controlling how requests enter applications. The product goal is a reverse proxy that can pass traffic through, hold it in a virtual waiting room, or reject it, without requiring changes to application code.
 
-This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, a public waiting room for queued browsers, and a PostgreSQL-backed control and admission API. The YAML proxy does not read those database records. Clients that do not ask for HTML still receive a 503 while they wait. There is no dashboard.
+This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, a public waiting room for queued browsers, a PostgreSQL-backed control and admission API, and a management dashboard for that API. The YAML proxy does not read those database records. Clients that do not ask for HTML still receive a 503 while they wait. Request rates, wait times, and proxy latency are not collected.
 
 **Website:** [surgefront.braneiq.com](https://surgefront.braneiq.com)  
 **Module:** `github.com/zaheercena/surgefront`  
@@ -22,8 +22,8 @@ This repository has the process foundation, a Redis-backed queue engine, a rever
 | Reverse proxy | Implemented. Domain and path routing, upstream allowlisting, queue enforcement, signed admission cookies, WebSocket and streaming. Configured by YAML. It does not read PostgreSQL policies. |
 | Control and admission API | Implemented under `/api/v1`. API keys, scopes, upstreams, domains, routes, policies, campaigns, audit, queue join/status/leave, and admission validate. OpenAPI at `GET /api/v1/openapi.yaml`. |
 | Public waiting room | Implemented on the proxy. Browsers are redirected to a branded page with position, estimated wait, server-sent events, and a polling fallback. |
-| Dashboard | Not started |
-| Metrics, tracing, and load tests | Not started. `GET /api/v1/metrics` is not part of the API. |
+| Dashboard | Implemented. A static Next.js UI is served at `/dashboard` when `SURGEFRONT_DASHBOARD` points at its export directory. It uses an API key in `sessionStorage`. |
+| Metrics, tracing, and load tests | Not started. `GET /api/v1/metrics` is not part of the API. The dashboard labels those series as not collected. |
 
 ## Verify the foundation
 
@@ -50,7 +50,7 @@ surgefront health --ready
 
 `serve` listens only after PostgreSQL and Redis both accept connections. It does not apply migrations. Run `migrate` first, then `org create` and `apikey create`. The key secret is printed once on stdout. A later dependency failure keeps the process alive and fails readiness; liveness stays successful.
 
-Set `SURGEFRONT_PROXY_CONFIG` to a YAML file to proxy traffic. Leave it unset and the listener still serves the control API, health, and readiness. Paths under `/api/` are never proxied. Queue policies fail closed when Redis errors. A policy can fail open only when it says `on_error: open`, and production also requires `SURGEFRONT_ALLOW_FAIL_OPEN=true`. See [the proxy](docs/architecture/proxy.md) and [the API](docs/architecture/api.md).
+Set `SURGEFRONT_PROXY_CONFIG` to a YAML file to proxy traffic. Leave it unset and the listener still serves the control API, health, and readiness. Paths under `/api/` are never proxied. Set `SURGEFRONT_DASHBOARD` to the absolute path of `web/out` to serve the management UI at `/dashboard`. Queue policies fail closed when Redis errors. A policy can fail open only when it says `on_error: open`, and production also requires `SURGEFRONT_ALLOW_FAIL_OPEN=true`. See [the proxy](docs/architecture/proxy.md), [the API](docs/architecture/api.md), and [the dashboard](docs/architecture/dashboard.md).
 
 ## Endpoints
 
@@ -60,7 +60,7 @@ Set `SURGEFRONT_PROXY_CONFIG` to a YAML file to proxy traffic. Leave it unset an
 | `GET /api/v1/ready` | Readiness. Returns 200 only when both dependencies respond. The body lists checks and does not include error text. Unauthenticated. |
 | `GET /api/v1/openapi.yaml` | OpenAPI 3 document for the control and admission API. Unauthenticated. |
 
-Other `/api/v1` routes require `Authorization: Bearer`. They are listed in [docs/architecture/api.md](docs/architecture/api.md). Paths under `/api/` always go to this API. With a proxy file, every other path is handled by the proxy. Without a proxy file, those paths return a JSON `not_found` error. Wrong methods return `method_not_allowed`.
+Other `/api/v1` routes require `Authorization: Bearer`. They are listed in [docs/architecture/api.md](docs/architecture/api.md). Paths under `/api/` always go to this API. `/dashboard` is the management UI when `SURGEFRONT_DASHBOARD` is set. With a proxy file, every other path is handled by the proxy. Without a proxy file, those paths return a JSON `not_found` error. Wrong methods return `method_not_allowed`.
 
 ## Docker Compose
 
@@ -75,6 +75,7 @@ Development credentials in that file are rejected when `SURGEFRONT_ENV=productio
 - [Queue engine](docs/architecture/queue.md)
 - [Reverse proxy](docs/architecture/proxy.md)
 - [Control and admission API](docs/architecture/api.md)
+- [Dashboard](docs/architecture/dashboard.md)
 - [Docker Compose](docs/deployment/docker-compose.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -100,6 +101,33 @@ func (s *Service) Authenticate(ctx context.Context, header string) (Principal, e
 		set[scope] = true
 	}
 	return Principal{KeyID: id, OrgID: org, Scopes: set}, nil
+}
+
+// Describe returns the authenticated key. It does not return the secret.
+func (s *Service) Describe(ctx context.Context, p Principal) (Result, error) {
+	var name, prefix string
+	var scopes []string
+	err := s.pool.QueryRow(ctx, `
+		SELECT name, prefix, scopes FROM api_keys
+		WHERE id = $1 AND organization_id = $2 AND revoked_at IS NULL
+	`, p.KeyID, p.OrgID).Scan(&name, &prefix, &scopes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Result{}, ErrUnauthorized
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	if scopes == nil {
+		scopes = []string{}
+	}
+	sort.Strings(scopes)
+	return Result{Status: 200, Body: map[string]any{
+		"key_id":          p.KeyID,
+		"organization_id": p.OrgID,
+		"name":            name,
+		"prefix":          prefix,
+		"scopes":          scopes,
+	}}, nil
 }
 
 // CreateOrganization inserts a tenant. The caller is the bootstrap CLI.

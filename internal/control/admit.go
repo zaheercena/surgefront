@@ -364,6 +364,52 @@ func (s *Service) Activity(ctx context.Context, p Principal, campaignID string) 
 	return Result{Status: 200, Body: map[string]int{"waiting": waiting, "admitted": admitted, "policies": len(ids)}}, nil
 }
 
+// ListQueues reports live waiting and admitted counts for the organization's queue policies.
+// Session ids are not included. A policy with no Redis queue yet is configured false.
+func (s *Service) ListQueues(ctx context.Context, p Principal) (Result, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name FROM policies
+		WHERE organization_id = $1 AND action = 'queue'
+		ORDER BY name
+		LIMIT 100
+	`, p.OrgID)
+	if err != nil {
+		return Result{}, err
+	}
+	defer rows.Close()
+	type row struct{ id, name string }
+	var policies []row
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.name); err != nil {
+			return Result{}, err
+		}
+		policies = append(policies, item)
+	}
+	if err := rows.Err(); err != nil {
+		return Result{}, err
+	}
+	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out := make([]map[string]any, 0, len(policies))
+	for _, item := range policies {
+		view := map[string]any{"policy_id": item.id, "name": item.name, "waiting": 0, "admitted": 0, "configured": false}
+		sess, err := s.engine.Status(qctx, item.id, "0000000000000000")
+		if errors.Is(err, queue.ErrNotFound) || errors.Is(err, queue.ErrInvalid) {
+			out = append(out, view)
+			continue
+		}
+		if err != nil {
+			return Result{}, err
+		}
+		view["waiting"] = sess.QueueWaiting
+		view["admitted"] = sess.QueueAdmitted
+		view["configured"] = true
+		out = append(out, view)
+	}
+	return Result{Status: 200, Body: map[string]any{"data": out}}, nil
+}
+
 func (s *Service) ownedQueue(ctx context.Context, org, id string) (Policy, error) {
 	if err := requireUUID(id); err != nil {
 		return Policy{}, err

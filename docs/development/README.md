@@ -13,8 +13,9 @@ internal/admission/      HMAC admission tokens and single-use checks
 internal/proxy/          reverse proxy, public waiting room, and upstream dial checks
 internal/control/        PostgreSQL control plane and admission decisions
 internal/migrate/        checksummed SQL runner
-internal/api/            HTTP API, health, and readiness
+internal/api/            HTTP API, health, readiness, and dashboard files
 api/                     embedded OpenAPI document
+web/                     Next.js dashboard. `npm run build` writes `web/out`
 internal/server/         listen and graceful shutdown
 internal/app/            wires a command together
 internal/cli/            command dispatch
@@ -94,6 +95,7 @@ Unset variables use the default. An empty value is an error. The default environ
 | `SURGEFRONT_READINESS_TIMEOUT` | `2s` | at most `30s` |
 | `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` | `30s` | `0` disables the idle sweeper, otherwise `1s` to `10m` |
 | `SURGEFRONT_PROXY_CONFIG` | unset | path to a proxy YAML file. Unset means non-API paths are `not_found`. `/api/` stays on the control API |
+| `SURGEFRONT_DASHBOARD` | unset | absolute directory of the dashboard export (`web/out`). Unset leaves `/dashboard` unserved. A missing directory stops `serve` |
 | `SURGEFRONT_TOKEN_KEYS` | unset | comma-separated `kid:standard-base64` secrets, 32 bytes each. The first key signs |
 | `SURGEFRONT_ALLOW_FAIL_OPEN` | `false` | production also requires this before a policy may set `on_error: open` |
 

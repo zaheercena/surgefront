@@ -293,6 +293,8 @@ func uniqueMessage(constraint string) string {
 		return "slug is already in use"
 	case "campaign_policies_route_unique", "campaign_policies_domain_unique":
 		return "target already exists"
+	case "memberships_organization_user_unique":
+		return "member already exists"
 	default:
 		return "name is already in use"
 	}

@@ -95,7 +95,7 @@ func (s *controlServer) call(w http.ResponseWriter, r *http.Request, ep endpoint
 		s.fail(w, r, err)
 		return
 	}
-	if !principal.Allows(ep.scope) {
+	if ep.scope != "" && !principal.Allows(ep.scope) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden", "forbidden")
 		return
 	}
@@ -224,6 +224,34 @@ func (s *controlServer) post(w http.ResponseWriter, r *http.Request, fn func([]b
 }
 
 var controlEndpoints = []endpoint{
+	{http.MethodGet, []string{"api", "v1", "principal"}, "", func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, _ map[string]string) {
+		res, err := s.svc.Describe(r.Context(), p)
+		s.finish(w, r, res, err)
+	}},
+	{http.MethodGet, []string{"api", "v1", "queues"}, control.ScopeRead, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, _ map[string]string) {
+		res, err := s.svc.ListQueues(r.Context(), p)
+		s.finish(w, r, res, err)
+	}},
+	{http.MethodGet, []string{"api", "v1", "members"}, control.ScopeRead, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, _ map[string]string) {
+		res, err := s.svc.ListMembers(r.Context(), p)
+		s.finish(w, r, res, err)
+	}},
+	{http.MethodPost, []string{"api", "v1", "members"}, control.ScopeWrite, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, _ map[string]string) {
+		s.post(w, r, func(body []byte, idem, hash string) (control.Result, error) {
+			return s.svc.CreateMember(r.Context(), p, idem, hash, body)
+		})
+	}},
+	{http.MethodPut, []string{"api", "v1", "members", "{id}"}, control.ScopeWrite, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, params map[string]string) {
+		body, _, _, ok := s.body(w, r)
+		if !ok {
+			return
+		}
+		res, err := s.svc.UpdateMember(r.Context(), p, params["id"], body)
+		s.finish(w, r, res, err)
+	}},
+	{http.MethodDelete, []string{"api", "v1", "members", "{id}"}, control.ScopeWrite, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, params map[string]string) {
+		s.done(w, r, s.svc.DeleteMember(r.Context(), p, params["id"]))
+	}},
 	{http.MethodGet, []string{"api", "v1", "upstreams"}, control.ScopeRead, func(s *controlServer, w http.ResponseWriter, r *http.Request, p control.Principal, _ map[string]string) {
 		limit, ok := s.limit(w, r)
 		if !ok {
