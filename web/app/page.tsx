@@ -19,13 +19,13 @@ type Counts = {
   audit: AuditEvent[];
 };
 
-const uncollected = [
-  "Total incoming requests",
-  "Admitted request count",
-  "Rejected request count",
-  "Average waiting time",
-  "Admission rate",
-  "Proxy latency",
+const prometheus = [
+  "surgefront_requests_total",
+  "surgefront_requests_admitted_total",
+  "surgefront_requests_rejected_total",
+  "surgefront_wait_duration_seconds",
+  "rate(surgefront_requests_admitted_total[5m])",
+  "surgefront_proxy_request_duration_seconds",
 ];
 
 export default function OverviewPage() {
@@ -63,7 +63,7 @@ export default function OverviewPage() {
     <div className="grid gap-4">
       <header>
         <h1 className="text-2xl font-semibold">Overview</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Counts come from the control plane and from live Redis queues. Request and latency series are not collected.</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Counts come from the control plane and from live Redis queues. Request and latency series are Prometheus metrics, not charts on this page.</p>
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -76,10 +76,10 @@ export default function OverviewPage() {
         <Metric label="PostgreSQL" value={check(data?.ready, "postgres")} />
         <Metric label="Redis" value={check(data?.ready, "redis")} />
       </div>
-      <Card title="Not collected">
+      <Card title="Prometheus">
         <ul className="grid gap-1 text-sm text-zinc-600 dark:text-zinc-400">
-          {uncollected.map((item) => (
-            <li key={item}>{item}</li>
+          {prometheus.map((item) => (
+            <li key={item} className="font-mono text-xs">{item}</li>
           ))}
         </ul>
       </Card>

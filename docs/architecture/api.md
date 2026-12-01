@@ -1,6 +1,6 @@
 # Control and admission API
 
-`serve` always mounts this API. A request whose path starts with `/api/` is handled here, including when `SURGEFRONT_PROXY_CONFIG` is set. The YAML reverse proxy does not read these rows and does not enforce them. `GET /api/v1/metrics` is not implemented.
+`serve` always mounts this API. A request whose path starts with `/api/` is handled here, including when `SURGEFRONT_PROXY_CONFIG` is set. The YAML reverse proxy does not read these rows and does not enforce them. `GET /api/v1/metrics` is Prometheus text for this process. It does not use an API key. When `SURGEFRONT_METRICS_TOKEN` is set, the request must send that value as a bearer token. Labels do not include session ids, hosts, or secrets. Admission rate is `rate(surgefront_requests_admitted_total[5m])`. Queue gauges keep at most 256 queue ids.
 
 `GET /api/v1/openapi.yaml` is the OpenAPI 3 document. It is unauthenticated, as are `GET /api/v1/health` and `GET /api/v1/ready`.
 

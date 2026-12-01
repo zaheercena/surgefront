@@ -47,6 +47,8 @@ type Config struct {
 	TokenKeys            string
 	AllowFailOpen        bool
 	Dashboard            string
+	MetricsToken         string
+	OTLPEndpoint         string
 }
 
 // HTTP is the public server configuration.
@@ -244,6 +246,23 @@ func Load(lookup Lookup) (Config, error) {
 		errs = append(errs, err)
 	} else if ok {
 		cfg.Dashboard = v
+	}
+	if v, ok, err := l.optional("SURGEFRONT_METRICS_TOKEN"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		if len(v) < 16 || len(v) > 200 || strings.ContainsAny(v, " \t\r\n") {
+			errs = append(errs, errors.New("SURGEFRONT_METRICS_TOKEN must be 16-200 characters without spaces"))
+		}
+		cfg.MetricsToken = v
+	}
+	if v, ok, err := l.optional("SURGEFRONT_OTLP_ENDPOINT"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		parsed, err := url.Parse(v)
+		if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.RawQuery != "" || parsed.Fragment != "" {
+			errs = append(errs, errors.New("SURGEFRONT_OTLP_ENDPOINT must be an http or https origin without userinfo, query, or fragment"))
+		}
+		cfg.OTLPEndpoint = strings.TrimRight(v, "/")
 	}
 
 	if err := errors.Join(errs...); err != nil {

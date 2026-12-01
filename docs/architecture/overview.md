@@ -39,7 +39,7 @@ The process does not terminate TLS. Queue behavior is specified in [queue.md](qu
 
 **Redis client retries are off.** Startup retries live in `internal/retry` and apply only to dial and ping. Invalid URLs are permanent errors. Later phases must choose retries per operation. Non-idempotent work must not gain a hidden retry.
 
-**No metrics client yet.** Prometheus and OpenTelemetry arrive with traffic that produces real series. Empty counters would imply a product surface that does not exist. `GET /api/v1/metrics` is not implemented.
+**Prometheus and OpenTelemetry.** `GET /api/v1/metrics` exposes counters, histograms, and queue gauges for this process. Spans follow W3C `traceparent`. `SURGEFRONT_OTLP_ENDPOINT` exports them as OTLP/HTTP JSON. See [operations](../operations/observability.md).
 
 **Edge TLS.** The process listens for HTTP. Put TLS on the load balancer or an ingress proxy. With a proxy file loaded, the server-wide read and write timeouts are disabled so a stream or WebSocket is not cut off, and each non-stream request uses the file's `request_timeout`. Without a proxy file the server-wide write timeout stays at its default of 30 seconds, capped at 5 minutes.
 

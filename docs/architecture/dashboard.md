@@ -23,14 +23,7 @@ The theme choice is `localStorage` key `sf_theme`.
 
 Overview counts are the lengths of the control-plane lists, plus live waiting and admitted totals from `GET /api/v1/queues`, plus PostgreSQL and Redis from `GET /api/v1/ready`. A list that still has a cursor is shown as `100+`.
 
-These values are labeled **Not collected** because the API does not record them:
-
-- Total incoming requests
-- Admitted request count
-- Rejected request count
-- Average waiting time
-- Admission rate
-- Proxy latency
+Request totals, wait time, admission rate, and proxy latency are Prometheus metrics. The overview lists their names. It does not draw them, because this console does not query Prometheus.
 
 Analytics draws the current waiting and admitted counts for each queue policy. `configured: false` means Redis has no queue for that policy yet. It is not a measured zero from a time series. Session ids are not listed.
 

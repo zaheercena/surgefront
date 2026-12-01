@@ -11,6 +11,13 @@ import (
 
 type contextKey struct{}
 
+type traceKey struct{}
+
+type traceIDs struct {
+	trace string
+	span  string
+}
+
 // WithRequestID returns a context that carries a request identifier.
 func WithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, contextKey{}, id)
@@ -20,6 +27,17 @@ func WithRequestID(ctx context.Context, id string) context.Context {
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(contextKey{}).(string)
 	return id
+}
+
+// WithTrace returns a context that carries W3C trace and span ids.
+func WithTrace(ctx context.Context, traceID, spanID string) context.Context {
+	return context.WithValue(ctx, traceKey{}, traceIDs{trace: traceID, span: spanID})
+}
+
+// Trace returns the trace and span ids stored in ctx.
+func Trace(ctx context.Context) (traceID, spanID string) {
+	ids, _ := ctx.Value(traceKey{}).(traceIDs)
+	return ids.trace, ids.span
 }
 
 // New returns a logger that writes text or JSON to out.
@@ -53,6 +71,9 @@ func (h *contextHandler) Enabled(ctx context.Context, level slog.Level) bool {
 func (h *contextHandler) Handle(ctx context.Context, record slog.Record) error {
 	if id := RequestID(ctx); id != "" {
 		record.AddAttrs(slog.String("request_id", id))
+	}
+	if traceID, spanID := Trace(ctx); traceID != "" {
+		record.AddAttrs(slog.String("trace_id", traceID), slog.String("span_id", spanID))
 	}
 	return h.next.Handle(ctx, record)
 }

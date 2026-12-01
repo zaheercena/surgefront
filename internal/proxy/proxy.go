@@ -19,6 +19,7 @@ import (
 	"github.com/zaheercena/surgefront/internal/config"
 	"github.com/zaheercena/surgefront/internal/httpx"
 	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/observability"
 	"github.com/zaheercena/surgefront/internal/queue"
 )
 
@@ -87,8 +88,11 @@ func New(cfg *Config, eng *queue.Engine, rdb *goredis.Client, keys admission.Key
 		o := newOrigin(up, cfg, lookup)
 		name := name
 		o.handler.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-			if p.logger != nil && r.Context().Err() == nil {
-				p.logger.Warn("upstream request failed", "upstream", name, "error", logging.Redact(err.Error()))
+			if r.Context().Err() == nil {
+				observability.UpstreamError()
+				if p.logger != nil {
+					p.logger.Warn("upstream request failed", "upstream", name, "error", logging.Redact(err.Error()))
+				}
 			}
 			proxyError(w, r, err)
 		}
@@ -290,6 +294,8 @@ func (p *Proxy) admitLoop(ctx context.Context, policy *Policy) {
 
 // ServeHTTP enforces the matched policy and, when allowed, proxies to the origin.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	defer func() { observability.ProxyDuration(time.Since(start).Seconds()) }()
 	w.Header().Del("Cache-Control")
 	w.Header().Del("X-Frame-Options")
 	w.Header().Del("Referrer-Policy")
@@ -297,17 +303,20 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := requestHost(r.Host)
 	domain, ok := p.cfg.domain(host)
 	if !ok || host == "" {
+		observability.Request("unknown_host")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusMisdirectedRequest, "unknown_host", "unknown host")
 		return
 	}
 	path, err := canonicalize(r.URL.Path)
 	if err != nil {
+		observability.Request("rejected")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusBadRequest, "bad_path", "invalid path")
 		return
 	}
 	if isRoomPath(path) {
+		observability.Request("room")
 		p.serveRoom(w, r, domain, host, path)
 		return
 	}
@@ -315,21 +324,25 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return policy.active(time.Now())
 	})
 	if !ok {
+		observability.Request("no_route")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusForbidden, "no_route", "no route")
 		return
 	}
 	origin := p.origin[domain.Upstream]
 	if origin == nil || !origin.healthy.Load() {
+		observability.Request("error")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusServiceUnavailable, "upstream_unavailable", "upstream unavailable")
 		return
 	}
 	switch selected.policy.Action {
 	case actionReject:
+		observability.Request("rejected")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusForbidden, "rejected", "request rejected")
 	case actionBypass:
+		observability.Request("bypass")
 		p.forward(w, r, origin, selected.stream || websocket(r), host)
 	default:
 		p.queue(w, r, origin, selected, host, path)
@@ -342,6 +355,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 	stream := selected.stream || websocket(r)
 	allow, token, err := p.presented(r, policy, selected, host)
 	if errors.Is(err, admission.ErrReplayed) {
+		observability.Request("rejected")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusForbidden, "replayed", "admission token was already used")
 		return
@@ -353,6 +367,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 		return
 	}
 	if allow {
+		observability.Request("admitted")
 		p.setCookie(w, admitCookie, token, selected.pattern, policy.TokenTTL, secure)
 		p.forward(w, r, origin, stream, host)
 		return
@@ -361,6 +376,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 	if sid == "" {
 		sid, err = queue.NewSessionID()
 		if err != nil {
+			observability.Request("error")
 			p.fail(policy, "session")
 			securityHeaders(w)
 			httpx.WriteError(w, http.StatusServiceUnavailable, "unavailable", "admission unavailable")
@@ -402,6 +418,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 		}
 	}
 	if sess.State != queue.StateAdmitted {
+		observability.Request("queued")
 		if wantsHTML(r) && !stream {
 			p.enterRoom(w, r, sid, path, policy.Queue.SessionTTL, secure)
 			return
@@ -411,6 +428,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 	}
 	issued, jti, err := p.issue(policy, selected, host, sid)
 	if err != nil {
+		observability.Request("error")
 		p.fail(policy, "token")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusServiceUnavailable, "unavailable", "admission unavailable")
@@ -425,6 +443,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 			return
 		}
 	}
+	observability.Request("admitted")
 	p.setCookie(w, admitCookie, issued, selected.pattern, policy.TokenTTL, secure)
 	p.forward(w, r, origin, stream, host)
 }
@@ -435,7 +454,12 @@ func (p *Proxy) presented(r *http.Request, policy *Policy, selected decision, ho
 		return false, "", nil
 	}
 	claims, err := p.keys.Verify(raw.Value, time.Now())
-	if err != nil || claims.Host != host || claims.Queue != policy.Name || claims.Route != selected.pattern || claims.Match != selected.match {
+	if err != nil {
+		observability.Validation("invalid")
+		return false, "", nil
+	}
+	if claims.Host != host || claims.Queue != policy.Name || claims.Route != selected.pattern || claims.Match != selected.match {
+		observability.Validation("invalid")
 		return false, "", nil
 	}
 	sid, err := r.Cookie(sessionCookie)
@@ -449,14 +473,19 @@ func (p *Proxy) presented(r *http.Request, policy *Policy, selected decision, ho
 		return false, "", err
 	}
 	if sess.State != queue.StateAdmitted {
+		observability.Validation("revoked")
 		return false, "", nil
 	}
 	if policy.Replay == replayOnce {
 		ttl := time.Until(time.Unix(claims.Expires, 0))
 		if err := admission.UseOnce(ctx, p.redis, claims.ID, ttl); err != nil {
+			if errors.Is(err, admission.ErrReplayed) {
+				observability.Validation("replayed")
+			}
 			return false, "", err
 		}
 	}
+	observability.Validation("valid")
 	return true, raw.Value, nil
 }
 
@@ -507,6 +536,7 @@ func (p *Proxy) failOpen(w http.ResponseWriter, r *http.Request, origin *origin,
 	if policy.OnError != errorOpen || !dependencyFailure(err) {
 		return false
 	}
+	observability.Request("fail_open")
 	p.warn("queue failed open", "policy", policy.Name, "error", logging.Redact(err.Error()))
 	p.forward(w, r, origin, stream, host)
 	return true
@@ -526,12 +556,15 @@ func (p *Proxy) queueError(w http.ResponseWriter, policy *Policy, sid, pattern s
 	}
 	switch {
 	case errors.Is(err, queue.ErrFull):
+		observability.Request("rejected")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusServiceUnavailable, "queue_full", "queue is full")
 	case errors.Is(err, admission.ErrReplayed):
+		observability.Request("rejected")
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusForbidden, "replayed", "admission token was already used")
 	default:
+		observability.Request("error")
 		p.warn("queue request failed", "policy", policy.Name, "error", logging.Redact(err.Error()))
 		securityHeaders(w)
 		httpx.WriteError(w, http.StatusServiceUnavailable, "unavailable", "admission unavailable")

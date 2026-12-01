@@ -3,9 +3,10 @@ info:
   title: SurgeFront API
   version: 1.0.0
   description: |
-    Control plane and admission API. Health and readiness are unauthenticated.
+    Control plane and admission API. Health, readiness, and metrics are outside API-key auth.
     Every other operation requires `Authorization: Bearer sf_<prefix>_<secret>`.
-    The YAML reverse proxy does not read these records. Metrics are not part of this API.
+    The YAML reverse proxy does not read these records.
+    `GET /api/v1/metrics` is Prometheus text. `SURGEFRONT_METRICS_TOKEN` requires a bearer token.
 servers:
   - url: /
 components:
@@ -35,6 +36,12 @@ paths:
       summary: Liveness
       responses:
         "200": {description: Process is running}
+  /api/v1/metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200": {description: Prometheus text exposition. No session ids or secrets.}
+        "401": {description: Metrics token required and missing}
   /api/v1/ready:
     get:
       summary: Readiness

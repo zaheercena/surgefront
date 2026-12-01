@@ -13,7 +13,7 @@ export default function AnalyticsPage() {
     <div className="grid gap-4">
       <header>
         <h1 className="text-2xl font-semibold">Analytics</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Each bar is the current waiting and admitted count for one queue policy. There is no request-rate history.</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Each bar is the current waiting and admitted count for one queue policy. Request-rate history is in Prometheus, not in this table.</p>
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <Card title="Live queues">

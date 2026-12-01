@@ -129,6 +129,28 @@ func TestInvalidValues(t *testing.T) {
 	}
 }
 
+func TestMetricsAndTraceConfig(t *testing.T) {
+	cfg, err := config.Load(config.MapLookup(map[string]string{
+		"SURGEFRONT_METRICS_TOKEN": "0123456789abcdef",
+		"SURGEFRONT_OTLP_ENDPOINT": "https://collector.example.com/v1/",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MetricsToken != "0123456789abcdef" || cfg.OTLPEndpoint != "https://collector.example.com/v1" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	for _, values := range []map[string]string{
+		{"SURGEFRONT_METRICS_TOKEN": "short"},
+		{"SURGEFRONT_OTLP_ENDPOINT": "https://user:pass@collector.example.com"},
+		{"SURGEFRONT_OTLP_ENDPOINT": "https://collector.example.com/v1?x=1"},
+	} {
+		if _, err := config.Load(config.MapLookup(values)); err == nil {
+			t.Fatalf("expected error for %v", values)
+		}
+	}
+}
+
 func TestReadTimeoutMustCoverHeaderTimeout(t *testing.T) {
 	_, err := config.Load(config.MapLookup(map[string]string{
 		"SURGEFRONT_READ_HEADER_TIMEOUT": "10s",

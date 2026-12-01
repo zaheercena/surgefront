@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zaheercena/surgefront/internal/logging"
 	"github.com/zaheercena/surgefront/internal/middleware"
 )
 
@@ -36,6 +37,27 @@ func TestRequestIDAndSecurityHeaders(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "/api/v1/other") {
 		t.Fatalf("access log = %s", buf.String())
+	}
+}
+
+func TestSessionPathIsRedactedAndTraced(t *testing.T) {
+	var buf bytes.Buffer
+	logger := logging.New(&buf, slog.LevelInfo, "json")
+	handler := middleware.Wrap(logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/queue/status/session-secret-value", nil)
+	req.Header.Set("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if strings.Contains(buf.String(), "session-secret-value") {
+		t.Fatalf("session id logged: %s", buf.String())
+	}
+	if !strings.Contains(buf.String(), "/api/v1/queue/status/:id") || !strings.Contains(buf.String(), "0123456789abcdef0123456789abcdef") {
+		t.Fatalf("access log = %s", buf.String())
+	}
+	if !strings.HasPrefix(rec.Header().Get("traceparent"), "00-0123456789abcdef0123456789abcdef-") {
+		t.Fatalf("traceparent = %s", rec.Header().Get("traceparent"))
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/zaheercena/surgefront/internal/logging"
 	"github.com/zaheercena/surgefront/internal/middleware"
 	"github.com/zaheercena/surgefront/internal/migrate"
+	"github.com/zaheercena/surgefront/internal/observability"
 	proxypkg "github.com/zaheercena/surgefront/internal/proxy"
 	"github.com/zaheercena/surgefront/internal/queue"
 	"github.com/zaheercena/surgefront/internal/server"
@@ -63,6 +64,9 @@ func (a *App) Migrate(ctx context.Context) error {
 // The process does not listen until both connections succeed.
 func (a *App) Serve(ctx context.Context) error {
 	a.logPosture()
+	if err := observability.Configure(a.cfg.MetricsToken, a.cfg.OTLPEndpoint); err != nil {
+		return err
+	}
 	pool, err := postgres.OpenPool(ctx, a.logger, a.cfg.Database, a.cfg.Startup)
 	if err != nil {
 		return err
@@ -196,6 +200,9 @@ func (a *App) logPosture() {
 	}
 	if a.cfg.Redis.AllowInsecure {
 		a.logger.Warn("insecure redis connections are allowed")
+	}
+	if a.cfg.MetricsToken == "" {
+		a.logger.Warn("metrics endpoint has no bearer token")
 	}
 }
 

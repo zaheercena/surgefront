@@ -24,6 +24,8 @@ import (
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
+
+	"github.com/zaheercena/surgefront/internal/observability"
 )
 
 // Engine stores queue state in Redis.
@@ -46,7 +48,7 @@ func (e *Engine) Configure(ctx context.Context, spec Spec) error {
 	if err := spec.Validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	row, err := e.run(ctx, configureScript, redisKeys(spec.ID),
+	row, err := e.run(ctx, "configure", configureScript, redisKeys(spec.ID),
 		string(spec.Discipline),
 		spec.Capacity,
 		spec.AdmissionCount,
@@ -75,7 +77,7 @@ func (e *Engine) Join(ctx context.Context, queueID, sessionID string, priority i
 	if err := e.ids(queueID, sessionID); err != nil {
 		return Session{}, err
 	}
-	row, err := e.run(ctx, joinScript, redisKeys(queueID), sessionID, priority)
+	row, err := e.run(ctx, "join", joinScript, redisKeys(queueID), sessionID, priority)
 	return e.finishSession(ctx, "queue join", queueID, sessionID, row, err)
 }
 
@@ -85,7 +87,7 @@ func (e *Engine) Leave(ctx context.Context, queueID, sessionID string) (Session,
 	if err := e.ids(queueID, sessionID); err != nil {
 		return Session{}, err
 	}
-	row, err := e.run(ctx, leaveScript, redisKeys(queueID), sessionID)
+	row, err := e.run(ctx, "leave", leaveScript, redisKeys(queueID), sessionID)
 	return e.finishSession(ctx, "queue leave", queueID, sessionID, row, err)
 }
 
@@ -94,7 +96,7 @@ func (e *Engine) Touch(ctx context.Context, queueID, sessionID string) (Session,
 	if err := e.ids(queueID, sessionID); err != nil {
 		return Session{}, err
 	}
-	row, err := e.run(ctx, touchScript, redisKeys(queueID), sessionID)
+	row, err := e.run(ctx, "touch", touchScript, redisKeys(queueID), sessionID)
 	return e.finishSession(ctx, "queue touch", queueID, sessionID, row, err)
 }
 
@@ -104,7 +106,7 @@ func (e *Engine) Status(ctx context.Context, queueID, sessionID string) (Session
 	if err := e.ids(queueID, sessionID); err != nil {
 		return Session{}, err
 	}
-	row, err := e.run(ctx, statusScript, redisKeys(queueID), sessionID)
+	row, err := e.run(ctx, "status", statusScript, redisKeys(queueID), sessionID)
 	return e.finishSession(ctx, "queue status", queueID, sessionID, row, err)
 }
 
@@ -118,7 +120,7 @@ func (e *Engine) Admit(ctx context.Context, queueID string, limit int) (AdmitRes
 	if limit < 1 || limit > maxAdmitBatch {
 		return AdmitResult{}, fmt.Errorf("%w: admit limit must be between 1 and %d", ErrInvalid, maxAdmitBatch)
 	}
-	row, err := e.run(ctx, admitScript, redisKeys(queueID), limit)
+	row, err := e.run(ctx, "admit", admitScript, redisKeys(queueID), limit)
 	if err != nil {
 		return AdmitResult{}, fmt.Errorf("queue admit: %w", err)
 	}
@@ -155,7 +157,12 @@ func (e *Engine) Admit(ctx context.Context, queueID string, limit int) (AdmitRes
 	for i := range result.Admitted {
 		result.Admitted[i].QueueWaiting = result.Waiting
 		result.Admitted[i].QueueAdmitted = result.Active
+		wait := result.Admitted[i].AdmittedAt.Sub(result.Admitted[i].EnqueuedAt).Seconds()
+		if !result.Admitted[i].EnqueuedAt.IsZero() && !result.Admitted[i].AdmittedAt.IsZero() && wait >= 0 {
+			observability.Wait(wait)
+		}
 	}
+	observability.Queue(queueID, result.Waiting, result.Active)
 	return result, nil
 }
 
@@ -171,7 +178,7 @@ func (e *Engine) Cleanup(ctx context.Context, queueID string) (CleanupResult, er
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
-		row, err := e.run(ctx, cleanupScript, redisKeys(queueID))
+		row, err := e.run(ctx, "cleanup", cleanupScript, redisKeys(queueID))
 		if err != nil {
 			return total, fmt.Errorf("queue cleanup: %w", err)
 		}
@@ -200,7 +207,7 @@ func (e *Engine) Delete(ctx context.Context, queueID string) error {
 	if !queueIDPattern.MatchString(queueID) {
 		return fmt.Errorf("%w: queue id", ErrInvalid)
 	}
-	row, err := e.run(ctx, deleteScript, redisKeys(queueID))
+	row, err := e.run(ctx, "delete", deleteScript, redisKeys(queueID))
 	if err != nil {
 		return fmt.Errorf("queue delete: %w", err)
 	}
@@ -233,11 +240,13 @@ func (e *Engine) finishSession(ctx context.Context, op, queueID, sessionID strin
 	}
 	sess, _ := parseSession(queueID, sessionID, row)
 	if code == "inactive" {
+		observability.Queue(queueID, sess.QueueWaiting, sess.QueueAdmitted)
 		return sess, ErrInactive
 	}
 	if err := mapCode(code); err != nil {
 		return Session{}, err
 	}
+	observability.Queue(queueID, sess.QueueWaiting, sess.QueueAdmitted)
 	return sess, nil
 }
 
@@ -249,8 +258,10 @@ func (e *Engine) drainExpired(ctx context.Context, queueID string) error {
 	return err
 }
 
-func (e *Engine) run(ctx context.Context, script *goredis.Script, keys []string, args ...any) ([]string, error) {
+func (e *Engine) run(ctx context.Context, op string, script *goredis.Script, keys []string, args ...any) ([]string, error) {
+	start := time.Now()
 	value, err := script.Run(ctx, e.rdb, keys, args...).Result()
+	observability.Redis(op, err, time.Since(start).Seconds())
 	if err != nil {
 		return nil, err
 	}

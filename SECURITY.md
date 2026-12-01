@@ -78,6 +78,12 @@ The proxy does not terminate TLS. A route that streams or upgrades to WebSocket 
 
 Membership roles are stored and shown. They are not consulted for API authorization. The dashboard does not create passwords. A new API key secret is shown once, in the response that created it.
 
+## Metrics
+
+`GET /api/v1/metrics` is Prometheus text. It has no session ids, hosts, tokens, or raw URLs. Set `SURGEFRONT_METRICS_TOKEN` in production and do not publish the path on the public internet. An empty token leaves the endpoint open, and production logs a warning. Queue gauges stop at 256 series.
+
+Access logs replace `/api/v1/queue/status/{sessionID}` with `/api/v1/queue/status/:id`. Trace spans use that same route value.
+
 ## Out of scope
 
-User passwords and metrics are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows. The dashboard reads the control API. It does not make the proxy reload database policies.
+User passwords are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows. The dashboard reads the control API. It does not make the proxy reload database policies. Grafana is an example file, not a running stack.
