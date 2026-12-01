@@ -1,0 +1,41 @@
+# Protect one route and let the rest of the site through.
+# The YAML proxy does not read PostgreSQL policies. Replace the upstream URL,
+# the public host, and trusted_proxies with the load-balancer CIDR before use.
+version: 1
+request_timeout: 60s
+response_header_timeout: 30s
+dial_timeout: 5s
+trusted_proxies:
+  - 10.0.0.0/8
+upstreams:
+  - name: shop
+    url: https://origin.example
+    health_path: /healthz
+    health_interval: 10s
+policies:
+  - name: public
+    action: bypass
+  - name: checkout
+    action: queue
+    discipline: fifo
+    capacity: 10000
+    admission_count: 20
+    admission_window: 1s
+    max_admitted: 500
+    session_ttl: 10m
+    admission_ttl: 2m
+    token_ttl: 2m
+    replay: session
+    overflow: reject
+    on_error: closed
+domains:
+  - host: shop.example.com
+    upstream: shop
+    default_policy: public
+    routes:
+      - path: /checkout
+        match: prefix
+        policy: checkout
+      - path: /healthz
+        match: exact
+        policy: public

@@ -1,0 +1,12 @@
+# Scrape one local SurgeFront process. This file was not loaded by a running Prometheus.
+# When SURGEFRONT_METRICS_TOKEN is set, add an authorization credentials_file and
+# keep that file out of the repository.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: surgefront
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["host.docker.internal:8080"]

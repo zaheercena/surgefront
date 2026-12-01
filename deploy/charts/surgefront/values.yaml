@@ -1,0 +1,39 @@
+replicaCount: 2
+
+image:
+  repository: surgefront
+  tag: local
+  pullPolicy: IfNotPresent
+
+# Name of a Secret. Required. It must contain SURGEFRONT_DATABASE_URL,
+# SURGEFRONT_REDIS_URL, and SURGEFRONT_TOKEN_KEYS. Add SURGEFRONT_METRICS_TOKEN
+# in production. Do not put those values in this file.
+existingSecret: ""
+
+service:
+  port: 8080
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+proxy:
+  enabled: false
+  # YAML document. Mounted at /etc/surgefront/proxy.yaml when enabled.
+  config: ""
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  # bearerTokenSecret:
+  #   name: surgefront-metrics
+  #   key: token

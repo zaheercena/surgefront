@@ -1,0 +1,19 @@
+# Accept OTLP/HTTP JSON from SurgeFront and print spans.
+# Set SURGEFRONT_OTLP_ENDPOINT=http://127.0.0.1:4318 for a process on the host.
+# This file was not started by the commit that added it.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [debug]
