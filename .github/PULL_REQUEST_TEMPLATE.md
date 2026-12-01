@@ -2,6 +2,10 @@
 
 What changed, and why.
 
+## Issue
+
+Closes #
+
 ## Test plan
 
 - [ ] `gofmt` is clean and `go vet ./...` passes
@@ -12,5 +16,5 @@ What changed, and why.
 ## Checklist
 
 - [ ] This pull request is one change
-- [ ] A linked issue covers any new capability or public behavior change
+- [ ] The issue id is written in this description as # followed by the number
 - [ ] No secrets, credentials, or live customer data

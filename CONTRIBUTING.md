@@ -13,21 +13,32 @@ People working in issues and pull requests follow the [Code of Conduct](CODE_OF_
 | Defect in behavior that already exists | [Bug report](.github/ISSUE_TEMPLATE/bug_report.md). A pull request can come with the issue, or immediately after it, when the fix is small and tested. |
 | New capability, public API, schema, or default | [Feature request](.github/ISSUE_TEMPLATE/feature_request.md). Wait for a maintainer to agree before writing the code. |
 | Vulnerability | [Security advisory](https://github.com/zaheercena/surgefront/security/advisories/new). Do not open a public issue. See [SECURITY.md](SECURITY.md). |
-| Docs, tests, or a typo | A pull request is enough. Say which page or test you changed. |
+| Docs, tests, or a typo | Open an issue, then a pull request. The pull request body still has to cite that issue id. |
 
 Search open and closed issues before opening another one. A report needs a version (`surgefront version` or a commit), what you did, what you expected, and logs with passwords, tokens, and connection strings removed.
 
 Questions about how to run the project belong in an issue titled as a question. A feature request describes the problem and the behavior you want, including what should stay the same.
 
+## Branches
+
+`main` is protected.
+
+- Push a working branch. A direct push to `main`, a force-push, and deletion of `main` are rejected.
+- Open a pull request into `main`. That is the only way a change lands.
+- Put the issue id in the pull request body, written as `#123`. The `Issue link` check looks that number up in this repository. The pull request's own number does not count, and a number that is not an issue does not count.
+- `Go`, `Docker Compose`, `SDKs`, and `Issue link` have to pass before the pull request can be merged.
+
+A maintainer merges. Opening the pull request is not the merge.
+
 ## Pull requests
 
-Use a focused branch from the default branch. One pull request is one change. A bug fix does not also rewrite an unrelated package.
+Use a focused branch from `main`. One pull request is one change. A bug fix does not also rewrite an unrelated package.
 
 1. Fork the repository and create a branch.
 2. Make the change. Keep the public surface accurate: do not document behavior the code does not have, and do not publish a throughput number the tests did not measure.
 3. Add or update tests next to the code. `go test ./...` stays deterministic and does not need a Docker daemon.
 4. Update the docs and the Unreleased section of [CHANGELOG.md](CHANGELOG.md) when a user can observe the change.
-5. Open the pull request with the summary and the test plan from the template. Link the issue for a feature or a behavior change.
+5. Open the pull request with the summary, the issue id, and the test plan from the template.
 
 A maintainer reviews the pull request. CI runs formatting, `go vet`, staticcheck, race tests, `govulncheck`, the Docker Compose job, and the SDK tests. A green run that skipped a failing test is not accepted. Review comments are part of the change. The maintainer merges.
 
