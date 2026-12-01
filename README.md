@@ -73,6 +73,7 @@ Development credentials in that file are rejected when `SURGEFRONT_ENV=productio
 
 ## Documentation
 
+- [Architecture diagram](ARCHITECTURE.md)
 - [Development](docs/development/README.md)
 - [Architecture](docs/architecture/overview.md)
 - [Queue engine](docs/architecture/queue.md)

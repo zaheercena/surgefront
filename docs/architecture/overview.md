@@ -1,5 +1,7 @@
 # Architecture
 
+The request map is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
 SurgeFront is a modular monolith. One static binary, `surgefront`, runs `serve`, `migrate`, `org`, `apikey`, `health`, and `version`. PostgreSQL holds identity, the control plane, and idempotency responses. Redis holds the waiting-room queue, single-use token ids, and rate-limit counters. When `SURGEFRONT_PROXY_CONFIG` is set, the same process proxies traffic to origins and enforces the YAML file. Paths under `/api/` stay on the control API and are not proxied. Health and readiness stay unauthenticated.
 
 ```text
