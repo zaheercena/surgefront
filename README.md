@@ -4,7 +4,7 @@ Traffic orchestration infrastructure.
 
 SurgeFront is an open-source, self-hosted platform for controlling how requests enter applications. The product goal is a reverse proxy that can pass traffic through, hold it in a virtual waiting room, or reject it, without requiring changes to application code.
 
-This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, and a PostgreSQL-backed control and admission API. The YAML proxy does not read those database records. A queued visitor at the proxy still receives a 503 holding response, not a branded waiting room. There is no dashboard.
+This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, a public waiting room for queued browsers, and a PostgreSQL-backed control and admission API. The YAML proxy does not read those database records. Clients that do not ask for HTML still receive a 503 while they wait. There is no dashboard.
 
 **Website:** [surgefront.braneiq.com](https://surgefront.braneiq.com)  
 **Module:** `github.com/zaheercena/surgefront`  
@@ -21,7 +21,8 @@ This repository has the process foundation, a Redis-backed queue engine, a rever
 | Distributed queue engine | Implemented in `internal/queue`. FIFO and priority queues, atomic admission, session expiry. |
 | Reverse proxy | Implemented. Domain and path routing, upstream allowlisting, queue enforcement, signed admission cookies, WebSocket and streaming. Configured by YAML. It does not read PostgreSQL policies. |
 | Control and admission API | Implemented under `/api/v1`. API keys, scopes, upstreams, domains, routes, policies, campaigns, audit, queue join/status/leave, and admission validate. OpenAPI at `GET /api/v1/openapi.yaml`. |
-| Dashboard and waiting-room page | Not started |
+| Public waiting room | Implemented on the proxy. Browsers are redirected to a branded page with position, estimated wait, server-sent events, and a polling fallback. |
+| Dashboard | Not started |
 | Metrics, tracing, and load tests | Not started. `GET /api/v1/metrics` is not part of the API. |
 
 ## Verify the foundation

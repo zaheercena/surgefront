@@ -10,7 +10,7 @@ internal/retry/          startup retries
 internal/storage/        PostgreSQL and Redis clients
 internal/queue/          Redis-backed waiting-room engine
 internal/admission/      HMAC admission tokens and single-use checks
-internal/proxy/          reverse proxy, routes, and upstream dial checks
+internal/proxy/          reverse proxy, public waiting room, and upstream dial checks
 internal/control/        PostgreSQL control plane and admission decisions
 internal/migrate/        checksummed SQL runner
 internal/api/            HTTP API, health, and readiness

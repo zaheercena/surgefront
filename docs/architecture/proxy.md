@@ -99,15 +99,43 @@ A visitor without a usable admission cookie joins the queue. The session id come
 
 If the visitor is not yet admitted, the request asks Redis to admit one session. The token bucket starts full, so a lone visitor is admitted on the first request when a slot is free. A background loop also admits at the configured rate, sharing that same bucket, so the line moves between polls.
 
-Still waiting: `503` with `Retry-After: 2`. The JSON body is `error.code = queued` plus `queue.state`, `position`, `waiting_ahead`, `estimate_known`, and `estimated_wait_ms` when the estimate exists. `Accept: text/html` gets a minimal page that refreshes every 2 seconds. That page is not a waiting-room product. Neither body contains the session id.
+Still waiting, and the client did not ask for HTML: `503` with `Retry-After: 2`. The JSON body is `error.code = queued` plus `queue.state`, `position`, `waiting_ahead`, `estimate_known`, and `estimated_wait_ms` when the estimate exists. It does not contain the session id. WebSocket and streaming routes use this response as well.
 
-Admitted: the proxy sets `sf_admit` to an HMAC-SHA256 token and forwards. `single_use` records the token id in Redis (`SET NX`) before the forward. A second presentation is `403 replayed` and does not join again.
+A browser request, one whose `Accept` contains `text/html`, receives `303` to the waiting room instead of that JSON body. See [Waiting room](#waiting-room).
 
-`sf_session` and `sf_admit` are `HttpOnly`, `SameSite=Lax`, and host-only (no `Domain`). `Path` is the matched route. `Secure` is always set in production. In development it is set only when the external scheme is `https`. Both cookies are stripped before the request reaches the origin. The token is not copied onto an upstream header.
+Admitted: the proxy sets `sf_admit` to an HMAC-SHA256 token and forwards. `single_use` records the token id in Redis (`SET NX`) before the forward. A second presentation is `403 replayed` and does not join again. The waiting room does not consume a single-use token. The request that returns to the origin does.
+
+`sf_session` and `sf_admit` are `HttpOnly`, `SameSite=Lax`, and host-only (no `Domain`). `sf_session` uses `Path=/` so the waiting room on the same host receives it. `sf_admit` uses the matched route as its path. `Secure` is always set in production. In development it is set only when the external scheme is `https`. Both cookies are stripped before the request reaches the origin. The token is not copied onto an upstream header.
 
 The token is `kid.base64url(payload).base64url(hmac)`. The MAC covers `kid + "." + base64url(payload)`, not the decoded JSON. Claims are `v`, `jti`, `sid`, `qid`, `host`, `route`, `match`, `cmp`, `iat`, and `exp`. Verification checks the signature, version 1, required fields, and a 30 second clock skew. It also checks that the host, route, match kind, and session cookie are the ones in the token, and that Redis still says the session is admitted. A signature does not survive a `Leave` or an expiry. Drop a key id from `SURGEFRONT_TOKEN_KEYS` and tokens it signed stop verifying. The first key signs; every listed key verifies. Each secret is 32 bytes of standard base64.
 
 `ErrFull` is `503 queue_full`. A Redis error is `503 unavailable` and is not forwarded. The exception is a policy with `on_error: open` and a dependency failure (not a full queue, a bad token, or a replay). That request is forwarded and a warning is logged. Production rejects `on_error: open` unless `SURGEFRONT_ALLOW_FAIL_OPEN=true`. Fail-open is off unless both are set. There is no second queue in memory.
+
+## Waiting room
+
+`/__surgefront/` is reserved. Those paths are served by the proxy and are never forwarded.
+
+The room is `GET /__surgefront/wait?target=<path>`. `target` must be a canonical path on this host that selects a queue policy. Absolute URLs, scheme-relative URLs, and the reserved prefix are rejected. A non-GET route is selected with `method=POST` (or another standard method) in the query. The browser still returns with GET.
+
+The page shows the domain title, message, optional logo, queue position, estimated wait, and a progress bar. A queue policy's `waiting_message` replaces the domain message when it is set. Colors and copy come from the proxy file:
+
+```yaml
+waiting_room:
+  title: Launch line
+  message: Keep this page open.
+  logo_url: https://cdn.example/logo.png
+  primary_color: "#102033"
+  secondary_color: "#F4F7FB"
+  text_color: "#102033"
+```
+
+Colors are `#RRGGBB`. Text on the background, and the primary color on the background, must each contrast at least 4.5:1. The primary color is also the button background, with the page background used as its label. `logo_url` is an `https` URL with no userinfo. Omit `waiting_room` and the page uses the built-in title, message, and colors. The PostgreSQL control API does not serve this page.
+
+Updates use `GET /__surgefront/wait/events` (server-sent events). The stream sends a status snapshot every 2 seconds and closes after 2 minutes so the browser reconnects. If the stream fails, the page polls `GET /__surgefront/wait/status` no faster than every 2 seconds and no slower than every 10 seconds. With JavaScript disabled, the waiting page reloads every 5 seconds. Opening the page again with the same cookie resumes the same place in line.
+
+When the session is admitted, the proxy sets `sf_admit` and redirects the browser to `target`. The proxy checks that next request the same way it checks any other request. The page does not decide admission. `POST /__surgefront/wait/leave` removes the session. A browser that sends `Sec-Fetch-Site: cross-site` is rejected. The HTML, the event stream, and the status JSON do not include the session id or the token.
+
+The page sets `Content-Security-Policy` so scripts and styles come from this host, images come from `https` only when a logo is configured, and the page cannot be framed.
 
 ## Forwarding
 

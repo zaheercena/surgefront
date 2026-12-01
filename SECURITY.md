@@ -64,7 +64,9 @@ Upstream URLs are absolute `http` or `https` locations with no userinfo and no p
 
 Firewall each origin so only SurgeFront can open it. Trust `X-Forwarded-For` only from SurgeFront. `trusted_proxies` is the list of peers allowed to supply a prior forwarding header. Anyone else contributes only the socket address.
 
-Admission cookies are `sf_session` and `sf_admit`. Both are `HttpOnly` and `SameSite=Lax`, with no `Domain`. `Secure` is always set in production. They are removed from the `Cookie` header before the origin sees the request. The admission token is HMAC-SHA256. `SURGEFRONT_TOKEN_KEYS` is `kid:standard-base64` pairs. Each secret is 32 bytes. The first key signs and every key verifies. Removing a key id invalidates tokens it signed. The proxy still asks Redis whether the session is admitted, so a valid signature does not survive leave or expiry. Single-use tokens are consumed in Redis and a replay is rejected.
+Admission cookies are `sf_session` and `sf_admit`. Both are `HttpOnly` and `SameSite=Lax`, with no `Domain`. `sf_session` is scoped to `/` so the waiting room on the same host receives it. `sf_admit` is scoped to the matched route. `Secure` is always set in production. They are removed from the `Cookie` header before the origin sees the request. The admission token is HMAC-SHA256. `SURGEFRONT_TOKEN_KEYS` is `kid:standard-base64` pairs. Each secret is 32 bytes. The first key signs and every key verifies. Removing a key id invalidates tokens it signed. The proxy still asks Redis whether the session is admitted, so a valid signature does not survive leave or expiry. Single-use tokens are consumed when the admitted request is forwarded, not when the waiting room notices admission. A replay is rejected.
+
+The waiting room is HTML, a status document, and a server-sent event stream under `/__surgefront/`. Those responses do not include the session id or the token. The return path has to be a path on the same host. `POST /__surgefront/wait/leave` is rejected when `Sec-Fetch-Site` is cross-site. The page's content security policy allows scripts and styles from the proxy only. A logo is loaded only from an `https` URL configured by the operator.
 
 Proxy error responses do not include upstream error text. Logs redact URL userinfo. Do not log cookies or tokens.
 
@@ -72,4 +74,4 @@ The proxy does not terminate TLS. A route that streams or upgrades to WebSocket 
 
 ## Out of scope
 
-User passwords, browser sessions, a dashboard, a waiting-room page, and metrics are not implemented. The proxy holding response is a 503, not a product page. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies.
+User passwords, a dashboard, and metrics are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows.
