@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,7 +67,18 @@ type Domain struct {
 	Host          string
 	Upstream      string
 	DefaultPolicy string
+	Brand         Brand
 	Routes        []Route
+}
+
+// Brand is the public waiting room appearance for one domain.
+type Brand struct {
+	Title     string
+	Message   string
+	LogoURL   string
+	Primary   string
+	Secondary string
+	Text      string
 }
 
 // Route is a path rule. Methods empty means every method.
@@ -80,18 +93,19 @@ type Route struct {
 
 // Policy decides what happens after a route matches.
 type Policy struct {
-	Name        string
-	Description string
-	Action      string
-	Enabled     bool
-	ActiveFrom  time.Time
-	ActiveUntil time.Time
-	Queue       queue.Spec
-	TokenTTL    time.Duration
-	Priority    int
-	OnError     string
-	Replay      string
-	Campaign    string
+	Name           string
+	Description    string
+	Action         string
+	Enabled        bool
+	ActiveFrom     time.Time
+	ActiveUntil    time.Time
+	Queue          queue.Spec
+	TokenTTL       time.Duration
+	Priority       int
+	OnError        string
+	Replay         string
+	Campaign       string
+	WaitingMessage string
 }
 
 type file struct {
@@ -122,10 +136,20 @@ type headerFile struct {
 }
 
 type domainFile struct {
-	Host          string      `yaml:"host"`
-	Upstream      string      `yaml:"upstream"`
-	DefaultPolicy string      `yaml:"default_policy"`
-	Routes        []routeFile `yaml:"routes"`
+	Host          string           `yaml:"host"`
+	Upstream      string           `yaml:"upstream"`
+	DefaultPolicy string           `yaml:"default_policy"`
+	WaitingRoom   *waitingRoomFile `yaml:"waiting_room"`
+	Routes        []routeFile      `yaml:"routes"`
+}
+
+type waitingRoomFile struct {
+	Title     string `yaml:"title"`
+	Message   string `yaml:"message"`
+	LogoURL   string `yaml:"logo_url"`
+	Primary   string `yaml:"primary_color"`
+	Secondary string `yaml:"secondary_color"`
+	Text      string `yaml:"text_color"`
 }
 
 type routeFile struct {
@@ -157,6 +181,7 @@ type policyFile struct {
 	OnError         string `yaml:"on_error"`
 	Replay          string `yaml:"replay"`
 	Campaign        string `yaml:"campaign"`
+	WaitingMessage  string `yaml:"waiting_message"`
 }
 
 // Parse validates a versioned proxy file.
@@ -316,7 +341,7 @@ func parsePolicy(in policyFile, env config.Env, allowFailOpen bool) (*Policy, er
 		return nil, fmt.Errorf("policy %s active_until must be after active_from", in.Name)
 	}
 	if action != actionQueue {
-		if in.OnError != "" || in.Discipline != "" || in.Capacity != 0 || in.AdmissionCount != 0 || in.AdmissionWindow != "" || in.MaxAdmitted != 0 || in.SessionTTL != "" || in.AdmissionTTL != "" || in.TokenTTL != "" || in.Replay != "" || in.Overflow != "" || in.Priority != 0 || in.MaxPriority != 0 || in.Campaign != "" {
+		if in.OnError != "" || in.Discipline != "" || in.Capacity != 0 || in.AdmissionCount != 0 || in.AdmissionWindow != "" || in.MaxAdmitted != 0 || in.SessionTTL != "" || in.AdmissionTTL != "" || in.TokenTTL != "" || in.Replay != "" || in.Overflow != "" || in.Priority != 0 || in.MaxPriority != 0 || in.Campaign != "" || strings.TrimSpace(in.WaitingMessage) != "" {
 			return nil, fmt.Errorf("policy %s sets queue fields without action queue", in.Name)
 		}
 		return policy, nil
@@ -391,6 +416,11 @@ func parsePolicy(in policyFile, env config.Env, allowFailOpen bool) (*Policy, er
 	if discipline == queue.Priority && (in.Priority < 0 || in.Priority > in.MaxPriority) {
 		return nil, fmt.Errorf("policy %s priority must be within max_priority", in.Name)
 	}
+	message := strings.TrimSpace(in.WaitingMessage)
+	if len(message) > 400 {
+		return nil, fmt.Errorf("policy %s waiting_message must be at most 400 characters", in.Name)
+	}
+	policy.WaitingMessage = message
 	return policy, nil
 }
 
@@ -453,7 +483,11 @@ func parseDomain(in domainFile, cfg *Config, seen map[string]struct{}) (*Domain,
 	if _, ok := cfg.Policies[in.DefaultPolicy]; !ok {
 		return nil, fmt.Errorf("domain %s default policy %s does not exist", host, in.DefaultPolicy)
 	}
-	domain := &Domain{Host: host, Upstream: in.Upstream, DefaultPolicy: in.DefaultPolicy}
+	brand, err := parseBrand(host, in.WaitingRoom)
+	if err != nil {
+		return nil, err
+	}
+	domain := &Domain{Host: host, Upstream: in.Upstream, DefaultPolicy: in.DefaultPolicy, Brand: brand}
 	for i, route := range in.Routes {
 		parsed, err := parseRoute(host, i, route, cfg, seen)
 		if err != nil {
@@ -571,6 +605,122 @@ func validHost(host string) bool {
 		return false
 	}
 	return true
+}
+
+func defaultBrand() Brand {
+	return Brand{
+		Title:     "Waiting room",
+		Message:   "You are in line. Keep this page open. It updates on its own.",
+		Primary:   "#1F4B99",
+		Secondary: "#F4F7FB",
+		Text:      "#102033",
+	}
+}
+
+func parseBrand(host string, in *waitingRoomFile) (Brand, error) {
+	brand := defaultBrand()
+	if in == nil {
+		return brand, nil
+	}
+	if title := strings.TrimSpace(in.Title); title != "" {
+		if len(title) > 80 {
+			return Brand{}, fmt.Errorf("domain %s waiting room title must be at most 80 characters", host)
+		}
+		brand.Title = title
+	}
+	if message := strings.TrimSpace(in.Message); message != "" {
+		if len(message) > 400 {
+			return Brand{}, fmt.Errorf("domain %s waiting room message must be at most 400 characters", host)
+		}
+		brand.Message = message
+	}
+	if in.LogoURL != "" {
+		logo, err := parseLogo(in.LogoURL)
+		if err != nil {
+			return Brand{}, fmt.Errorf("domain %s waiting room: %w", host, err)
+		}
+		brand.LogoURL = logo
+	}
+	if in.Primary != "" || in.Secondary != "" || in.Text != "" {
+		primary, err := parseColor("primary_color", in.Primary)
+		if err != nil {
+			return Brand{}, fmt.Errorf("domain %s waiting room: %w", host, err)
+		}
+		secondary, err := parseColor("secondary_color", in.Secondary)
+		if err != nil {
+			return Brand{}, fmt.Errorf("domain %s waiting room: %w", host, err)
+		}
+		text, err := parseColor("text_color", in.Text)
+		if err != nil {
+			return Brand{}, fmt.Errorf("domain %s waiting room: %w", host, err)
+		}
+		brand.Primary, brand.Secondary, brand.Text = primary, secondary, text
+	}
+	if err := brandContrast(brand); err != nil {
+		return Brand{}, fmt.Errorf("domain %s waiting room: %w", host, err)
+	}
+	return brand, nil
+}
+
+func parseLogo(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 300 {
+		return "", errors.New("logo_url must be an https URL of at most 300 characters")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return "", errors.New("logo_url must be an https URL")
+	}
+	return u.String(), nil
+}
+
+func parseColor(name, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if len(raw) != 7 || raw[0] != '#' {
+		return "", fmt.Errorf("%s must be a #RRGGBB color", name)
+	}
+	for _, c := range raw[1:] {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+		default:
+			return "", fmt.Errorf("%s must be a #RRGGBB color", name)
+		}
+	}
+	return strings.ToUpper(raw), nil
+}
+
+func brandContrast(brand Brand) error {
+	if ratio := contrast(brand.Text, brand.Secondary); ratio < 4.5 {
+		return fmt.Errorf("text_color and secondary_color contrast is %.2f; it must be at least 4.5", ratio)
+	}
+	if ratio := contrast(brand.Primary, brand.Secondary); ratio < 4.5 {
+		return fmt.Errorf("primary_color and secondary_color contrast is %.2f; it must be at least 4.5", ratio)
+	}
+	return nil
+}
+
+func contrast(a, b string) float64 {
+	l1, l2 := luminance(a), luminance(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func luminance(hex string) float64 {
+	r := channel(hex[1:3])
+	g := channel(hex[3:5])
+	b := channel(hex[5:7])
+	return 0.2126*r + 0.7152*g + 0.0722*b
+}
+
+func channel(hex string) float64 {
+	n, _ := strconv.ParseUint(hex, 16, 8)
+	c := float64(n) / 255
+	if c <= 0.04045 {
+		return c / 12.92
+	}
+	return math.Pow((c+0.055)/1.055, 2.4)
 }
 
 func queueIDPattern(id string) bool {

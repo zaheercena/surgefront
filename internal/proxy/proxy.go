@@ -4,12 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"html"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -309,6 +307,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_path", "invalid path")
 		return
 	}
+	if isRoomPath(path) {
+		p.serveRoom(w, r, domain, host, path)
+		return
+	}
 	selected, ok := choose(domain, p.cfg.Policies, path, r.Method, func(policy *Policy) bool {
 		return policy.active(time.Now())
 	})
@@ -330,11 +332,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case actionBypass:
 		p.forward(w, r, origin, selected.stream || websocket(r), host)
 	default:
-		p.queue(w, r, origin, selected, host)
+		p.queue(w, r, origin, selected, host, path)
 	}
 }
 
-func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, selected decision, host string) {
+func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, selected decision, host, path string) {
 	policy := selected.policy
 	secure := p.secureCookie(r)
 	stream := selected.stream || websocket(r)
@@ -381,7 +383,7 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 		p.queueError(w, policy, sid, selected.pattern, secure, err)
 		return
 	}
-	p.setCookie(w, sessionCookie, sid, selected.pattern, policy.Queue.SessionTTL, secure)
+	p.setCookie(w, sessionCookie, sid, "/", policy.Queue.SessionTTL, secure)
 	if sess.State != queue.StateAdmitted {
 		if _, admitErr := p.engine.Admit(ctx, policy.Name, 1); admitErr != nil && !errors.Is(admitErr, queue.ErrClosed) && !errors.Is(admitErr, queue.ErrExpired) {
 			if p.failOpen(w, r, origin, policy, stream, host, admitErr) {
@@ -400,6 +402,10 @@ func (p *Proxy) queue(w http.ResponseWriter, r *http.Request, origin *origin, se
 		}
 	}
 	if sess.State != queue.StateAdmitted {
+		if wantsHTML(r) && !stream {
+			p.enterRoom(w, r, sid, path, policy.Queue.SessionTTL, secure)
+			return
+		}
 		p.hold(w, r, sess)
 		return
 	}
@@ -543,12 +549,6 @@ func (p *Proxy) hold(w http.ResponseWriter, r *http.Request, sess queue.Session)
 		"error": map[string]string{"code": "queued", "message": "waiting for admission"},
 		"queue": queueView(sess),
 	}
-	if wantsHTML(r) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(holdPage(sess)))
-		return
-	}
 	httpx.WriteJSON(w, http.StatusServiceUnavailable, body)
 }
 
@@ -563,15 +563,6 @@ func queueView(sess queue.Session) map[string]any {
 		view["estimated_wait_ms"] = sess.EstimatedWait.Milliseconds()
 	}
 	return view
-}
-
-func holdPage(sess queue.Session) string {
-	wait := "unknown"
-	if sess.EstimateKnown {
-		wait = strconv.FormatInt(sess.EstimatedWait.Milliseconds(), 10) + " ms"
-	}
-	return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"2\"><title>Waiting</title></head><body><p>Waiting for admission. Position " +
-		strconv.Itoa(sess.Position) + ". Estimated wait " + html.EscapeString(wait) + ".</p></body></html>"
 }
 
 func (p *Proxy) setCookie(w http.ResponseWriter, name, value, path string, ttl time.Duration, secure bool) {

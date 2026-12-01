@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,3 +158,62 @@ domains:
 }
 
 const httpGET = "GET"
+
+func TestParseWaitingRoom(t *testing.T) {
+	ok := []byte(`
+version: 1
+allow_loopback_upstreams: true
+upstreams:
+  - name: origin
+    url: http://127.0.0.1:8080
+policies:
+  - name: public
+    action: bypass
+  - name: gate
+    action: queue
+    discipline: fifo
+    capacity: 10
+    admission_count: 1
+    admission_window: 1s
+    max_admitted: 1
+    session_ttl: 30s
+    admission_ttl: 30s
+    waiting_message: The launch is open.
+domains:
+  - host: shop.example.com
+    upstream: origin
+    default_policy: public
+    waiting_room:
+      title: Launch line
+      logo_url: https://cdn.example/logo.png
+      primary_color: "#102033"
+      secondary_color: "#F4F7FB"
+      text_color: "#102033"
+`)
+	cfg, err := Parse(ok, config.EnvDevelopment, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, found := cfg.domain("shop.example.com")
+	if !found || domain.Brand.Title != "Launch line" || domain.Brand.LogoURL != "https://cdn.example/logo.png" {
+		t.Fatalf("brand = %+v", domain.Brand)
+	}
+	if cfg.Policies["gate"].WaitingMessage != "The launch is open." {
+		t.Fatal("waiting message was dropped")
+	}
+	reject := func(doc string) {
+		t.Helper()
+		if _, err := Parse([]byte(doc), config.EnvDevelopment, false); err == nil {
+			t.Fatalf("accepted branding:\n%s", doc)
+		}
+	}
+	reject(strings.Replace(string(ok), "https://cdn.example/logo.png", "javascript:alert(1)", 1))
+	reject(strings.Replace(string(ok), "https://cdn.example/logo.png", "http://cdn.example/logo.png", 1))
+	reject(strings.Replace(string(ok), `primary_color: "#102033"
+      secondary_color: "#F4F7FB"
+      text_color: "#102033"`, `primary_color: "#FFFFFF"
+      secondary_color: "#FFFFFF"
+      text_color: "#000000"`, 1))
+	reject(strings.Replace(string(ok), "title: Launch line", "title: \""+strings.Repeat("a", 81)+"\"", 1))
+	reject(strings.Replace(string(ok), "action: bypass", "action: bypass\n    waiting_message: no", 1))
+}
