@@ -4,7 +4,7 @@ Traffic orchestration infrastructure.
 
 SurgeFront is an open-source, self-hosted platform for controlling how requests enter applications. The product goal is a reverse proxy that can pass traffic through, hold it in a virtual waiting room, or reject it, without requiring changes to application code.
 
-This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, a public waiting room for queued browsers, a PostgreSQL-backed control and admission API, and a management dashboard for that API. The YAML proxy does not read those database records. Clients that do not ask for HTML still receive a 503 while they wait. Request rates, wait times, and proxy latency are not collected.
+This repository has the process foundation, a Redis-backed queue engine, a reverse proxy that enforces bypass, reject, and queue policies from a YAML file, a public waiting room for queued browsers, a PostgreSQL-backed control and admission API, and a management dashboard for that API. The YAML proxy does not read those database records. Clients that do not ask for HTML still receive a 503 while they wait. Request rates, wait times, and proxy latency are Prometheus metrics on `GET /api/v1/metrics`. The dashboard lists those names and does not graph them.
 
 **Website:** [surgefront.braneiq.com](https://surgefront.braneiq.com)  
 **Module:** `github.com/zaheercena/surgefront`  
@@ -23,7 +23,8 @@ This repository has the process foundation, a Redis-backed queue engine, a rever
 | Control and admission API | Implemented under `/api/v1`. API keys, scopes, upstreams, domains, routes, policies, campaigns, audit, queue join/status/leave, and admission validate. OpenAPI at `GET /api/v1/openapi.yaml`. |
 | Public waiting room | Implemented on the proxy. Browsers are redirected to a branded page with position, estimated wait, server-sent events, and a polling fallback. |
 | Dashboard | Implemented. A static Next.js UI is served at `/dashboard` when `SURGEFRONT_DASHBOARD` points at its export directory. It uses an API key in `sessionStorage`. |
-| Metrics, tracing, and load tests | Not started. `GET /api/v1/metrics` is not part of the API. The dashboard labels those series as not collected. |
+| Metrics and tracing | Implemented. `GET /api/v1/metrics` is Prometheus text. Trace ids follow W3C `traceparent`, and `SURGEFRONT_OTLP_ENDPOINT` exports OTLP/HTTP JSON. The dashboard does not graph those series. |
+| Load tests | k6 scripts are in `tests/load`. This repository does not publish a throughput number from them. |
 
 ## Verify the foundation
 
@@ -76,6 +77,9 @@ Development credentials in that file are rejected when `SURGEFRONT_ENV=productio
 - [Reverse proxy](docs/architecture/proxy.md)
 - [Control and admission API](docs/architecture/api.md)
 - [Dashboard](docs/architecture/dashboard.md)
+- [Observability](docs/operations/observability.md)
+- [Backup and recovery](docs/operations/backup.md)
+- [Upgrades](docs/operations/upgrade.md)
 - [Docker Compose](docs/deployment/docker-compose.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)

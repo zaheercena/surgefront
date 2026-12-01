@@ -96,6 +96,8 @@ Unset variables use the default. An empty value is an error. The default environ
 | `SURGEFRONT_QUEUE_CLEANUP_INTERVAL` | `30s` | `0` disables the idle sweeper, otherwise `1s` to `10m` |
 | `SURGEFRONT_PROXY_CONFIG` | unset | path to a proxy YAML file. Unset means non-API paths are `not_found`. `/api/` stays on the control API |
 | `SURGEFRONT_DASHBOARD` | unset | absolute directory of the dashboard export (`web/out`). Unset leaves `/dashboard` unserved. A missing directory stops `serve` |
+| `SURGEFRONT_METRICS_TOKEN` | unset | bearer token for `GET /api/v1/metrics`. Unset leaves the endpoint open. 16–200 characters, no spaces. Production logs a warning when it is unset |
+| `SURGEFRONT_OTLP_ENDPOINT` | unset | `http` or `https` origin of an OpenTelemetry collector. Spans are posted to `{endpoint}/v1/traces`. Unset keeps trace ids in logs only |
 | `SURGEFRONT_TOKEN_KEYS` | unset | comma-separated `kid:standard-base64` secrets, 32 bytes each. The first key signs |
 | `SURGEFRONT_ALLOW_FAIL_OPEN` | `false` | production also requires this before a policy may set `on_error: open` |
 

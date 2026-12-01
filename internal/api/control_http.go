@@ -15,6 +15,7 @@ import (
 	"github.com/zaheercena/surgefront/internal/control"
 	"github.com/zaheercena/surgefront/internal/httpx"
 	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/observability"
 )
 
 type controlServer struct {
@@ -33,6 +34,10 @@ type endpoint struct {
 func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/v1/health" || r.URL.Path == "/api/v1/ready" {
 		s.core.ServeHTTP(w, r)
+		return
+	}
+	if r.URL.Path == "/api/v1/metrics" {
+		observability.ServeHTTP(w, r)
 		return
 	}
 	if r.URL.Path == "/api/v1/openapi.yaml" {

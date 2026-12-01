@@ -8,16 +8,32 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/zaheercena/surgefront/internal/httpx"
 	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/observability"
 )
 
 // Wrap installs the standard middleware around next.
 // The outermost middleware assigns the request ID so every later log can use it.
 func Wrap(logger *slog.Logger, next http.Handler) http.Handler {
-	return requestID(accessLog(logger, securityHeaders(recoverer(logger, next))))
+	return requestID(trace(accessLog(logger, securityHeaders(recoverer(logger, next)))))
+}
+
+func trace(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		traceID, spanID, parentID := observability.Begin(r.Header.Get("traceparent"))
+		if header := observability.Traceparent(traceID, spanID); header != "" {
+			w.Header().Set("traceparent", header)
+		}
+		ctx := logging.WithTrace(r.Context(), traceID, spanID)
+		ctx = observability.WithSpan(ctx, observability.Span{
+			TraceID: traceID, SpanID: spanID, ParentID: parentID, Start: time.Now(), Name: "http",
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func requestID(next http.Handler) http.Handler {
@@ -37,13 +53,21 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
 		next.ServeHTTP(sw, r)
+		route := logPath(r.URL.Path)
+		if state, ok := observability.SpanFrom(r.Context()); ok {
+			state.End = time.Now()
+			state.Status = sw.status
+			state.Method = r.Method
+			state.Route = route
+			observability.Export(state)
+		}
 		if logger == nil {
 			return
 		}
 		level := accessLevel(r.URL.Path, sw.status)
 		logger.Log(r.Context(), level, "request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", route,
 			"status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 			"bytes", sw.bytes,
@@ -52,8 +76,16 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+func logPath(path string) string {
+	const prefix = "/api/v1/queue/status/"
+	if strings.HasPrefix(path, prefix) && len(path) > len(prefix) {
+		return prefix + ":id"
+	}
+	return path
+}
+
 func accessLevel(path string, status int) slog.Level {
-	probe := path == "/api/v1/health" || path == "/api/v1/ready"
+	probe := path == "/api/v1/health" || path == "/api/v1/ready" || path == "/api/v1/metrics"
 	switch {
 	case status >= 500 && probe:
 		return slog.LevelWarn

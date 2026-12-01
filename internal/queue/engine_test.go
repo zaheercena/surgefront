@@ -511,6 +511,58 @@ func TestRedisFailure(t *testing.T) {
 	}
 }
 
+func TestTwoEnginesRespectAdmissionCap(t *testing.T) {
+	srv := miniredis.RunT(t)
+	srv.SetTime(time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC))
+	eng1 := queue.New(clientFor(t, srv))
+	eng2 := queue.New(clientFor(t, srv))
+	ctx := context.Background()
+	spec := fifoSpec("capped")
+	spec.Capacity = 40
+	spec.MaxAdmitted = 3
+	spec.AdmissionCount = 40
+	if err := eng1.Configure(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 20; i++ {
+		if _, err := eng2.Join(ctx, "capped", sid(i), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	seen := map[string]int{}
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		eng := eng1
+		if i%2 == 1 {
+			eng = eng2
+		}
+		go func() {
+			defer wg.Done()
+			result, err := eng.Admit(ctx, "capped", 20)
+			if err != nil {
+				t.Errorf("admit: %v", err)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, session := range result.Admitted {
+				seen[session.ID]++
+			}
+		}()
+	}
+	wg.Wait()
+	if len(seen) != 3 {
+		t.Fatalf("admitted %d sessions, want 3", len(seen))
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("%s admitted %d times", id, n)
+		}
+	}
+}
+
 func TestRejectsBadIDs(t *testing.T) {
 	eng, _ := newEngine(t)
 	ctx := context.Background()

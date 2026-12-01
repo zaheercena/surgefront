@@ -10,6 +10,7 @@ import (
 
 	"github.com/zaheercena/surgefront/internal/admission"
 	"github.com/zaheercena/surgefront/internal/logging"
+	"github.com/zaheercena/surgefront/internal/observability"
 	"github.com/zaheercena/surgefront/internal/queue"
 )
 
@@ -62,8 +63,10 @@ func (s *Service) Join(ctx context.Context, p Principal, body []byte) (Result, e
 	}
 	switch policy.Action {
 	case "bypass":
+		observability.Request("bypass")
 		return Result{Status: 200, Body: joinBody{Decision: "bypass", PolicyID: policy.ID, CampaignID: campaignID}}, nil
 	case "reject":
+		observability.Request("rejected")
 		return Result{}, rejected
 	case "queue":
 		return s.enqueue(ctx, policy, campaignID, match, pattern, host, in.SessionID, in.Priority)
@@ -134,6 +137,7 @@ func (s *Service) enqueue(ctx context.Context, policy Policy, campaignID, match,
 	}
 	body := sessionBody(policy.ID, campaignID, sess)
 	if sess.State != queue.StateAdmitted {
+		observability.Request("queued")
 		body.Decision = "queued"
 		return Result{Status: 202, Body: body}, nil
 	}
@@ -141,6 +145,7 @@ func (s *Service) enqueue(ctx context.Context, policy Policy, campaignID, match,
 	if err != nil {
 		return Result{}, err
 	}
+	observability.Request("admitted")
 	body.Decision = "admitted"
 	body.Token = token
 	if !sess.ExpiresAt.IsZero() {
@@ -176,6 +181,7 @@ func (s *Service) issue(policy Policy, campaignID, host, pattern, match, sid str
 
 func (s *Service) queueFailure(policy Policy, campaignID string, err error) (Result, error) {
 	if policy.Queue != nil && policy.Queue.OnError == "open" && s.allowFailOpen && dependencyFailure(err) {
+		observability.Request("fail_open")
 		if s.logger != nil {
 			s.logger.Warn("admission failed open", "policy", policy.ID, "error", logging.Redact(err.Error()))
 		}
@@ -183,6 +189,7 @@ func (s *Service) queueFailure(policy Policy, campaignID string, err error) (Res
 	}
 	switch {
 	case errors.Is(err, queue.ErrFull):
+		observability.Request("rejected")
 		return Result{}, codedError{status: 503, code: "queue_full", msg: "queue is full"}
 	case errors.Is(err, queue.ErrExpired):
 		return Result{}, codedError{status: 503, code: "expired", msg: "queue is expired"}
@@ -195,6 +202,8 @@ func (s *Service) queueFailure(policy Policy, campaignID string, err error) (Res
 	case errors.Is(err, queue.ErrNotFound):
 		return Result{}, ErrNotFound
 	case errors.Is(err, admission.ErrReplayed):
+		observability.Validation("replayed")
+		observability.Request("rejected")
 		return Result{}, codedError{status: 403, code: "replayed", msg: "admission token was already used"}
 	case errors.Is(err, admission.ErrToken):
 		return Result{}, badToken
@@ -291,11 +300,13 @@ func (s *Service) Validate(ctx context.Context, p Principal, body []byte, consum
 	}
 	claims, err := s.keys.Verify(in.Token, time.Now())
 	if err != nil {
+		observability.Validation("invalid")
 		return Result{}, badToken
 	}
 	policy, err := s.ownedQueue(ctx, p.OrgID, claims.Queue)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid) {
+			observability.Validation("invalid")
 			return Result{}, badToken
 		}
 		return Result{}, err
@@ -307,6 +318,7 @@ func (s *Service) Validate(ctx context.Context, p Principal, body []byte, consum
 		return s.queueFailure(policy, claims.Campaign, err)
 	}
 	if sess.State != queue.StateAdmitted {
+		observability.Validation("revoked")
 		return Result{Status: 200, Body: joinBody{Decision: "revoked", PolicyID: policy.ID, SessionID: claims.Session, State: string(sess.State)}}, nil
 	}
 	if consume && policy.Queue != nil && policy.Queue.Replay == "single_use" {
@@ -316,6 +328,7 @@ func (s *Service) Validate(ctx context.Context, p Principal, body []byte, consum
 		}
 	}
 	bodyOut := sessionBody(policy.ID, claims.Campaign, sess)
+	observability.Validation("valid")
 	bodyOut.Decision = "admitted"
 	return Result{Status: 200, Body: bodyOut}, nil
 }
