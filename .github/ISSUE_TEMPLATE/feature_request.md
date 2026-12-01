@@ -5,6 +5,8 @@ title: ""
 labels: enhancement
 ---
 
+A maintainer agrees this fits the product before implementation starts. The rules are in CONTRIBUTING.md at the repository root.
+
 ## Problem
 
 ## Proposed behavior
