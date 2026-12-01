@@ -124,7 +124,15 @@ func (a *App) Serve(ctx context.Context) error {
 		AllowFailOpen: a.cfg.AllowFailOpen,
 		Logger:        a.logger,
 	}))
-	handler := api.Dispatch(apiHandler, proxyHandler)
+	var dashboard http.Handler
+	if a.cfg.Dashboard != "" {
+		dashboard, err = api.NewDashboard(a.cfg.Dashboard)
+		if err != nil {
+			return fmt.Errorf("dashboard: %w", err)
+		}
+		a.logger.Info("dashboard enabled", "dir", a.cfg.Dashboard)
+	}
+	handler := api.Dispatch(apiHandler, proxyHandler, dashboard)
 	httpServer := &http.Server{
 		Handler:           middleware.Wrap(a.logger, handler),
 		ReadHeaderTimeout: a.cfg.HTTP.ReadHeaderTimeout,

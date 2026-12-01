@@ -19,7 +19,7 @@ GET /api/v1/health   process is running
 GET /api/v1/ready    both dependencies answer
 ```
 
-The process does not terminate TLS. Queue behavior is specified in [queue.md](queue.md). Proxy behavior, including the public waiting room, is specified in [proxy.md](proxy.md). The control and admission API is specified in [api.md](api.md). Without a proxy file, non-API paths return JSON `not_found`.
+The process does not terminate TLS. Queue behavior is specified in [queue.md](queue.md). Proxy behavior, including the public waiting room, is specified in [proxy.md](proxy.md). The control and admission API is specified in [api.md](api.md). The management dashboard is specified in [dashboard.md](dashboard.md). Without a proxy file and without `SURGEFRONT_DASHBOARD`, non-API paths return JSON `not_found`.
 
 ## Decisions
 

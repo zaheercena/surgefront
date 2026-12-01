@@ -72,6 +72,12 @@ Proxy error responses do not include upstream error text. Logs redact URL userin
 
 The proxy does not terminate TLS. A route that streams or upgrades to WebSocket is not cut off by the request timeout. Other proxied requests are.
 
+## Dashboard
+
+`SURGEFRONT_DASHBOARD` serves a static export at `/dashboard` on the same origin as the API. The browser keeps the API key in `sessionStorage` under `sf_api_key` and sends it as `Authorization: Bearer`. It is not a cookie, so a cross-site form cannot attach it. Closing the tab drops it. The page content security policy is `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`, with `X-Frame-Options: DENY`. `'unsafe-inline'` is required because the Next.js static export boots from inline scripts. A script injection on that origin can read the key from `sessionStorage`. HTML responses are `Cache-Control: no-store`. The file handler rejects paths that leave the export directory and does not list directories.
+
+Membership roles are stored and shown. They are not consulted for API authorization. The dashboard does not create passwords. A new API key secret is shown once, in the response that created it.
+
 ## Out of scope
 
-User passwords, a dashboard, and metrics are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows.
+User passwords and metrics are not implemented. API clients that are queued still receive 503 JSON. Origin lockdown is an operator firewall rule, not something the binary can enforce on the origin. The YAML proxy does not enforce the PostgreSQL policies, and the waiting room reads the YAML file rather than those rows. The dashboard reads the control API. It does not make the proxy reload database policies.

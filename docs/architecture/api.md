@@ -19,7 +19,7 @@ Scopes:
 
 | Scope | Allows |
 | --- | --- |
-| `control:read` | List and read upstreams, domains, routes, policies, campaigns, campaign activity, and audit logs |
+| `control:read` | List and read upstreams, domains, routes, policies, campaigns, campaign activity, queue snapshots, members, and audit logs |
 | `control:write` | Create and edit those records, including campaign activate and deactivate. Implies `control:read` |
 | `admission` | Queue join, status, leave, and admission validate and status |
 | `keys:manage` | Create and revoke API keys. Implies `control:read` |
@@ -69,6 +69,14 @@ Exact beats prefix. A longer path beats a shorter one. A lower position, then a 
 
 A caller may pass `priority`. FIFO must be 0. An omitted priority uses the policy default. The value cannot exceed the policy maximum. This differs from the YAML proxy, where priority is fixed on the policy.
 
-`single_use` is consumed by `POST /api/v1/admission/validate`, not by join. A second validate of that token is 403 `replayed`. `GET /api/v1/admission/status` and `GET /api/v1/queue/status/{sessionID}` do not consume the token. Session ids are bearer capabilities. Activity and audit responses do not include them.
+`single_use` is consumed by `POST /api/v1/admission/validate`, not by join. A second validate of that token is 403 `replayed`. `GET /api/v1/admission/status` and `GET /api/v1/queue/status/{sessionID}` do not consume the token. Session ids are bearer capabilities. Activity, audit, and queue-snapshot responses do not include them.
+
+## Principal, queues, and members
+
+`GET /api/v1/principal` accepts any authenticated key. The body is `key_id`, `organization_id`, `name`, `prefix`, and the stored `scopes`. It does not expand implied scopes and does not return the secret. A missing or revoked key is 401.
+
+`GET /api/v1/queues` requires `control:read`. It lists queue policies for the organization, at most 100, and reads each Redis queue. The body is `{ "data": [ { "policy_id", "name", "waiting", "admitted", "configured" } ] }`. `configured: false` means that policy has no Redis queue yet. Those counts are zero because nothing has joined, not because a metric was invented. A Redis error on a configured queue fails the request. Session ids are omitted.
+
+`GET /api/v1/members` requires `control:read`. `POST /api/v1/members` and `PUT` or `DELETE /api/v1/members/{id}` require `control:write`. A member is an email, a display name, and a role of `owner`, `administrator`, `operator`, or `viewer`. Creating a member reuses a user with the same email and does not replace that user's display name. Delete removes the membership only. There is no password column. Roles are recorded and are not used to authorize API calls. A duplicate membership is 409.
 
 Signing uses `SURGEFRONT_TOKEN_KEYS`, the same HMAC keys as the proxy. The first key signs and every key verifies. A queue admission that must sign, with no keys configured, returns 503. Bypass and reject still succeed.

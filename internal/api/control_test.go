@@ -46,16 +46,19 @@ var testDatabaseURL string
 func TestDispatchKeepsAPIOffTheProxy(t *testing.T) {
 	apiHit := false
 	proxyHit := false
+	dashHit := false
 	handler := api.Dispatch(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { apiHit = true }),
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { proxyHit = true }),
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { dashHit = true }),
 	)
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/domains", nil))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/checkout", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/dashboard", nil))
 	rec := httptest.NewRecorder()
-	api.Dispatch(nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/checkout", nil))
-	if !apiHit || !proxyHit || rec.Code != http.StatusNotFound {
-		t.Fatalf("api=%v proxy=%v bare=%d", apiHit, proxyHit, rec.Code)
+	api.Dispatch(nil, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/checkout", nil))
+	if !apiHit || !proxyHit || !dashHit || rec.Code != http.StatusNotFound {
+		t.Fatalf("api=%v proxy=%v dash=%v bare=%d", apiHit, proxyHit, dashHit, rec.Code)
 	}
 }
 
@@ -299,6 +302,40 @@ func jsonField(t *testing.T, rec *httptest.ResponseRecorder, field string) strin
 	}
 	value, _ := body[field].(string)
 	return value
+}
+
+func TestPrincipalMembersAndQueues(t *testing.T) {
+	h := newHarness(t, 100)
+	who := h.do(http.MethodGet, "/api/v1/principal", h.admin, nil, "")
+	if who.Code != http.StatusOK || !strings.Contains(who.Body.String(), `"prefix"`) || strings.Contains(who.Body.String(), h.admin) {
+		t.Fatalf("principal = %d %s", who.Code, who.Body.String())
+	}
+	if rec := h.do(http.MethodGet, "/api/v1/principal", h.admit, nil, ""); rec.Code != http.StatusOK {
+		t.Fatalf("admit principal = %d %s", rec.Code, rec.Body.String())
+	}
+	id := h.create(t, "/api/v1/members", map[string]any{"email": "ada@example.com", "display_name": "Ada", "role": "operator"})
+	again := h.do(http.MethodPost, "/api/v1/members", h.admin, map[string]any{"email": "ada@example.com", "display_name": "Ada", "role": "operator"}, "")
+	if again.Code != http.StatusConflict {
+		t.Fatalf("duplicate member = %d %s", again.Code, again.Body.String())
+	}
+	if rec := h.do(http.MethodPut, "/api/v1/members/"+id, h.other, map[string]any{"role": "viewer"}, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("cross tenant role = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := h.do(http.MethodPut, "/api/v1/members/"+id, h.admin, map[string]any{"role": "viewer"}, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"viewer"`) {
+		t.Fatalf("role = %d %s", rec.Code, rec.Body.String())
+	}
+	listed := h.do(http.MethodGet, "/api/v1/members", h.admin, nil, "")
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), "ada@example.com") {
+		t.Fatalf("members = %d %s", listed.Code, listed.Body.String())
+	}
+	if rec := h.do(http.MethodDelete, "/api/v1/members/"+id, h.admin, nil, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete member = %d %s", rec.Code, rec.Body.String())
+	}
+	h.create(t, "/api/v1/policies", queueBody("gate", 5, 10, "session"))
+	queues := h.do(http.MethodGet, "/api/v1/queues", h.admin, nil, "")
+	if queues.Code != http.StatusOK || !strings.Contains(queues.Body.String(), `"configured":false`) || strings.Contains(queues.Body.String(), "session") {
+		t.Fatalf("queues = %d %s", queues.Code, queues.Body.String())
+	}
 }
 
 func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {

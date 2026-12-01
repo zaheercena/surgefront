@@ -9,3 +9,4 @@
 - Reverse proxy from a versioned YAML file: domain and path routing, upstream dial checks, queue enforcement, HMAC admission cookies, WebSocket upgrades, and streaming routes.
 - Control and admission API under `/api/v1`: API keys and scopes, upstreams, domains, routes, policies, campaigns, audit logs, queue join/status/leave, and admission validation. PostgreSQL is the source of truth for those records. The YAML proxy does not read them. `GET /api/v1/metrics` is not implemented.
 - Public waiting room served by the proxy for queued browsers: branded page, queue position, server-sent updates, polling fallback, and a redirect back to the original path after admission.
+- Management dashboard at `/dashboard`, served from `SURGEFRONT_DASHBOARD`. It signs in with an API key and reads the control API. `GET /api/v1/principal`, `GET /api/v1/queues`, and `/api/v1/members` support that UI. Request-rate, wait-time, and latency series are still not collected.

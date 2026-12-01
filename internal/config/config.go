@@ -46,6 +46,7 @@ type Config struct {
 	ProxyConfig          string
 	TokenKeys            string
 	AllowFailOpen        bool
+	Dashboard            string
 }
 
 // HTTP is the public server configuration.
@@ -239,6 +240,11 @@ func Load(lookup Lookup) (Config, error) {
 		cfg.TokenKeys = v
 	}
 	cfg.AllowFailOpen = l.bool("SURGEFRONT_ALLOW_FAIL_OPEN", false, &errs)
+	if v, ok, err := l.optional("SURGEFRONT_DASHBOARD"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		cfg.Dashboard = v
+	}
 
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
