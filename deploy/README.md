@@ -1,6 +1,6 @@
 # Deployment
 
-Docker Compose in the repository root is the local stack. The files here are optional targets. None of them were applied or started in the environment that added them.
+Docker Compose in the repository root is the local stack. The AWS path is `terraform/examples/ecs-fargate-complete`. Run its Terraform commands from that directory. The other files are optional.
 
 | Path | What it is |
 | --- | --- |
