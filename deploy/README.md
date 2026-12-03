@@ -4,7 +4,8 @@ Docker Compose in the repository root is the local stack. The files here are opt
 
 | Path | What it is |
 | --- | --- |
-| `terraform/examples/ecs-fargate` | AWS ECS Fargate, an Application Load Balancer, and Secrets Manager. See [docs/deployment/ecs.md](../docs/deployment/ecs.md). |
+| `terraform/examples/ecs-fargate` | AWS ECS Fargate, an Application Load Balancer, and Secrets Manager. You supply the VPC, image, certificate, and secrets. See [docs/deployment/ecs.md](../docs/deployment/ecs.md). |
+| `terraform/examples/ecs-fargate-complete` | The same service, plus a VPC, NAT gateway, RDS, ElastiCache, secrets, the image build, a proxy file, and an ACM certificate. DNS stays manual. |
 | `kubernetes` | Kustomize manifests. See [docs/deployment/kubernetes.md](../docs/deployment/kubernetes.md). |
 | `charts/surgefront` | Helm chart for the same shape. |
 | `observability` | Prometheus, Grafana, and an OpenTelemetry collector. See [docs/deployment/observability.md](../docs/deployment/observability.md). |

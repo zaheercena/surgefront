@@ -1,0 +1,29 @@
+version: 1
+request_timeout: 60s
+response_header_timeout: 30s
+dial_timeout: 5s
+trusted_proxies:
+  - ${vpc_cidr}
+upstreams:
+  - name: site
+    url: ${origin_url}
+    health_path: "${origin_health_path}"
+    health_interval: 10s
+policies:
+  - name: line
+    action: queue
+    discipline: fifo
+    capacity: 10000
+    admission_count: 5
+    admission_window: 1s
+    max_admitted: 20
+    session_ttl: 10m
+    admission_ttl: 2m
+    token_ttl: 2m
+    replay: session
+    overflow: reject
+    on_error: closed
+domains:
+  - host: ${domain_name}
+    upstream: site
+    default_policy: line

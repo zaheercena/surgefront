@@ -14,5 +14,8 @@ vendor/
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
 node_modules/
 .next/
