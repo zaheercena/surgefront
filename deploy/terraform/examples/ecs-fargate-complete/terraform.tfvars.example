@@ -1,0 +1,4 @@
+region         = "us-east-1"
+domain_name    = "shop.example.com"
+origin_url     = "https://origin.example.com"
+enable_service = false

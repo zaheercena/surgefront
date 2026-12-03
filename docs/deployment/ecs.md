@@ -38,6 +38,10 @@ terraform plan \
 
 Those ARNs are placeholders. An apply creates a load balancer and a log group, which are billed. This repository's checks did not call AWS.
 
+## Complete example
+
+`deploy/terraform/examples/ecs-fargate-complete` creates the VPC, NAT gateway, RDS PostgreSQL, ElastiCache Redis, secrets, ECR image, EFS proxy file, ACM certificate, and this module. It does not create DNS records. Set `region`, `domain_name`, and `origin_url` in `terraform.tfvars`. The first apply prints the certificate validation record. After that record exists, a second apply with `enable_service=true` prints the load balancer DNS name. See the example README for the commands.
+
 After the service is healthy:
 
 ```bash
