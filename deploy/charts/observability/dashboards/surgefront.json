@@ -1,0 +1,48 @@
+{
+  "title": "SurgeFront",
+  "uid": "surgefront",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Admission rate",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {"refId": "A", "expr": "sum(rate(surgefront_requests_admitted_total[5m]))"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests by result",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {"refId": "A", "expr": "sum by (result) (rate(surgefront_requests_total[5m]))"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Proxy latency",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [
+        {"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(surgefront_proxy_request_duration_seconds_bucket[5m])))"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Waiting sessions",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [
+        {"refId": "A", "expr": "sum by (queue) (surgefront_queue_size)"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Admitted sessions",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [
+        {"refId": "A", "expr": "sum by (queue) (surgefront_active_sessions)"}
+      ]
+    }
+  ]
+}

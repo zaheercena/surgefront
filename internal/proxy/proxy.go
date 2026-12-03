@@ -46,6 +46,7 @@ type Proxy struct {
 	env    config.Env
 	origin map[string]*origin
 	done   chan struct{}
+	mu     sync.Mutex
 }
 
 type origin struct {
@@ -62,12 +63,24 @@ func New(cfg *Config, eng *queue.Engine, rdb *goredis.Client, keys admission.Key
 		return nil, errors.New("proxy is missing a dependency")
 	}
 	needsKey := false
+	loadCtx, loadCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer loadCancel()
 	for _, policy := range cfg.Policies {
 		if policy.Action != actionQueue {
 			continue
 		}
 		needsKey = true
-		if err := eng.Configure(context.Background(), policy.Queue); err != nil {
+		stored, ok, err := storedAdmissionLimit(loadCtx, rdb, policy.Name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			policy.Queue.MaxAdmitted = stored
+			if err := policy.Queue.Validate(); err != nil {
+				return nil, err
+			}
+		}
+		if err := eng.Configure(loadCtx, policy.Queue); err != nil {
 			return nil, err
 		}
 	}

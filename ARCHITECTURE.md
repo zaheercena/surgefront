@@ -22,7 +22,7 @@ flowchart TB
   end
 
   pg[(PostgreSQL)]
-  redis[(Redis)]
+  redis[(Redis protocol)]
   origin[Protected origin]
   otlp[OTLP collector]
 
@@ -67,7 +67,9 @@ flowchart LR
 | YAML proxy | The file named by `SURGEFRONT_PROXY_CONFIG` | Traffic that hits SurgeFront as a reverse proxy. Browsers that ask for HTML can enter the waiting room. Other clients receive 503 while they wait. |
 | Admission API | Organizations, domains, routes, policies, and campaigns in PostgreSQL | Programs that call `POST /api/v1/queue/join` with an API key. The Go client is `sdk/go`. The JavaScript client is `sdk/js`. Neither client is required for the proxy. |
 
-A queue policy's Redis id is the policy name in the YAML file, and the policy UUID in PostgreSQL. Queue data is rebuildable. Losing Redis makes visitors join again. Configuration is restored from PostgreSQL, not from Redis.
+A queue policy's Redis id is the policy name in the YAML file, and the policy UUID in PostgreSQL. Queue data is rebuildable. Losing the cache makes visitors join again. Configuration is restored from PostgreSQL, not from the cache.
+
+`SURGEFRONT_ADMISSION_TOKEN` opens `GET` and `PUT /api/v1/proxy/queues/{name}`, which change `max_admitted` for a YAML queue. The override is the Redis key `sf:max_admitted:{name}`. A restart reads it before the file is applied, so the file number does not come back. An API key does not authorize that route.
 
 ## What each store holds
 
@@ -80,7 +82,7 @@ flowchart TB
     audit[Audit log and idempotency responses]
   end
 
-  subgraph redis[Redis]
+  subgraph redis[Redis protocol]
     queues[Waiting and admitted sessions]
     once[Single-use token ids]
     rl[Per-key rate limits]
@@ -110,5 +112,7 @@ Several processes are one queue. Each process has its own metrics and logs. Prom
 ## Deployment shape
 
 Local development is Docker Compose: PostgreSQL 16, Redis 7, one migration container, and the server. ECS Fargate, Kubernetes, and Helm examples in `deploy/` are optional and follow the same order: migrate, then serve, with TLS on the load balancer. The container image does not include the dashboard files. Kubernetes is not required.
+
+The complete ECS example stores the queue in ElastiCache Serverless for Valkey. Valkey speaks this same Redis protocol. The URL is `rediss://username:password@host:6379/0`. Every queue script names its keys, and the keys for one queue share a hash tag, which is what that serverless cache accepts. `valkey_max_data_storage_gb` and `valkey_max_ecpu_per_second` are usage caps. The floor is 1 GB and 1000 processing units per second. Replacing the cache drops waiting and admitted sessions. `queue_capacity` is how many sessions the YAML policy will accept, at most 1000000. Prometheus scrapes `GET /api/v1/metrics`. Grafana queries Prometheus. `deploy/charts/observability` installs that pair and does not create the cluster.
 
 Readiness is `GET /api/v1/ready` and pings PostgreSQL and Redis. Liveness is `GET /api/v1/health` and does not touch them. A dependency that fails after startup leaves the process up, fails readiness, and fails closed on queue decisions unless that policy is explicitly fail-open and `SURGEFRONT_ALLOW_FAIL_OPEN=true`.

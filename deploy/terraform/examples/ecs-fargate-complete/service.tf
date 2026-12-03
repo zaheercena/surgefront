@@ -29,9 +29,10 @@ module "surgefront" {
   efs_file_system_id  = aws_efs_file_system.proxy.id
   efs_access_point_id = aws_efs_access_point.proxy.id
   secrets = {
-    SURGEFRONT_DATABASE_URL = aws_secretsmanager_secret.database_url.arn
-    SURGEFRONT_REDIS_URL    = aws_secretsmanager_secret.redis_url.arn
-    SURGEFRONT_TOKEN_KEYS   = aws_secretsmanager_secret.token_keys.arn
+    SURGEFRONT_DATABASE_URL    = aws_secretsmanager_secret.database_url.arn
+    SURGEFRONT_REDIS_URL       = aws_secretsmanager_secret.redis_url.arn
+    SURGEFRONT_TOKEN_KEYS      = aws_secretsmanager_secret.token_keys.arn
+    SURGEFRONT_ADMISSION_TOKEN = aws_secretsmanager_secret.admission_token.arn
   }
   environment = {
     SURGEFRONT_PROXY_GENERATION = aws_s3_object.proxy.etag
@@ -43,6 +44,7 @@ module "surgefront" {
     aws_secretsmanager_secret_version.database_url,
     aws_secretsmanager_secret_version.redis_url,
     aws_secretsmanager_secret_version.token_keys,
+    aws_secretsmanager_secret_version.admission_token,
   ]
 }
 

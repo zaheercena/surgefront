@@ -1,0 +1,5 @@
+Prometheus and Grafana are installed as {{ .Release.Name }}.
+Prometheus scrapes the SurgeFront targets in values. Grafana reads Prometheus at http://{{ .Release.Name }}-prometheus:9090.
+The SurgeFront dashboard is in the SurgeFront folder.
+Grafana stays on a cluster address until grafana.ingress is enabled.
+Readiness for Grafana is GET /api/health. This chart was not installed by the commit that added it.

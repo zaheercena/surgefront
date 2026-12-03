@@ -19,9 +19,11 @@ import (
 )
 
 type controlServer struct {
-	core *handler
-	svc  *control.Service
-	log  *slog.Logger
+	core           *handler
+	svc            *control.Service
+	log            *slog.Logger
+	admissionToken string
+	admission      AdmissionLimits
 }
 
 type endpoint struct {
@@ -38,6 +40,9 @@ func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/api/v1/metrics" {
 		observability.ServeHTTP(w, r)
+		return
+	}
+	if s.serveAdmission(w, r) {
 		return
 	}
 	if r.URL.Path == "/api/v1/openapi.yaml" {

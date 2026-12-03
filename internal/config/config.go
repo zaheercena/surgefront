@@ -48,6 +48,7 @@ type Config struct {
 	AllowFailOpen        bool
 	Dashboard            string
 	MetricsToken         string
+	AdmissionToken       string
 	OTLPEndpoint         string
 }
 
@@ -254,6 +255,14 @@ func Load(lookup Lookup) (Config, error) {
 			errs = append(errs, errors.New("SURGEFRONT_METRICS_TOKEN must be 16-200 characters without spaces"))
 		}
 		cfg.MetricsToken = v
+	}
+	if v, ok, err := l.optional("SURGEFRONT_ADMISSION_TOKEN"); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		if len(v) < 16 || len(v) > 200 || strings.ContainsAny(v, " \t\r\n") {
+			errs = append(errs, errors.New("SURGEFRONT_ADMISSION_TOKEN must be 16-200 characters without spaces"))
+		}
+		cfg.AdmissionToken = v
 	}
 	if v, ok, err := l.optional("SURGEFRONT_OTLP_ENDPOINT"); err != nil {
 		errs = append(errs, err)

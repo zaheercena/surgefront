@@ -2,7 +2,7 @@
 
 `deploy/terraform/examples/ecs-fargate` is an AWS example: an Application Load Balancer, an ECS cluster, and a Fargate service. It was not applied. `terraform plan` needs an existing VPC, two public subnets, two private subnets, a container image you push, and Secrets Manager secrets. This module does not create RDS, ElastiCache, CloudFront, or WAF.
 
-The intended path is the internet, then CloudFront or AWS WAF if you add them, then this load balancer, then SurgeFront, then the protected application. RDS PostgreSQL and ElastiCache Redis are the dependencies. Pass their URLs as secrets. Production still requires `sslmode=require`, `verify-ca`, or `verify-full` on PostgreSQL, and `rediss://` with a password on Redis.
+The intended path is the internet, then CloudFront or AWS WAF if you add them, then this load balancer, then SurgeFront, then the protected application. RDS PostgreSQL and a Redis-protocol cache are the dependencies. Pass their URLs as secrets. Production still requires `sslmode=require`, `verify-ca`, or `verify-full` on PostgreSQL, and `rediss://` with a password on the cache. ElastiCache Serverless for Valkey also needs the username in that URL: `rediss://user:password@host:6379/0`.
 
 ## What the module creates
 
@@ -15,7 +15,7 @@ The intended path is the internet, then CloudFront or AWS WAF if you add them, t
 
 A public listener requires `certificate_arn`. `allow_insecure_listener = true` is the explicit switch for plaintext HTTP. The default refuses to plan without one of those.
 
-`secrets` must include `SURGEFRONT_DATABASE_URL`, `SURGEFRONT_REDIS_URL`, and `SURGEFRONT_TOKEN_KEYS`. Add `SURGEFRONT_METRICS_TOKEN` for the metrics endpoint. The module sets `SURGEFRONT_ENV=production`. Do not put URLs or token keys in `environment`.
+`secrets` must include `SURGEFRONT_DATABASE_URL`, `SURGEFRONT_REDIS_URL`, and `SURGEFRONT_TOKEN_KEYS`. Add `SURGEFRONT_METRICS_TOKEN` for the metrics endpoint and `SURGEFRONT_ADMISSION_TOKEN` to change `max_admitted` while the service is running. The module sets `SURGEFRONT_ENV=production`. Do not put URLs or token keys in `environment`.
 
 The published image does not exist in this repository. Build `Dockerfile` and push it yourself. The image does not contain the dashboard export, so `SURGEFRONT_DASHBOARD` stays unset. A proxy file is a path. Mount it from EFS with `efs_file_system_id` and `efs_access_point_id`, or leave both empty and serve only the control API.
 
@@ -40,7 +40,7 @@ Those ARNs are placeholders. An apply creates a load balancer and a log group, w
 
 ## Complete example
 
-`deploy/terraform/examples/ecs-fargate-complete` creates the VPC, NAT gateway, RDS PostgreSQL, ElastiCache Redis, secrets, ECR image, EFS proxy file, ACM certificate, and this module. It does not create DNS records. Set `region`, `domain_name`, and `origin_url` in `terraform.tfvars`. The first apply prints the certificate validation record. After that record exists, a second apply with `enable_service=true` prints the load balancer DNS name. See the example README for the commands.
+`deploy/terraform/examples/ecs-fargate-complete` creates the VPC, NAT gateway, RDS PostgreSQL, ElastiCache Serverless for Valkey, secrets, ECR image, EFS proxy file, ACM certificate, and this module. It does not create DNS records. Set `region`, `domain_name`, and `origin_url` in `terraform.tfvars`. `queue_capacity` is the YAML waiting-line limit, from 1 to 1000000. `valkey_max_data_storage_gb` and `valkey_max_ecpu_per_second` are usage caps, not reserved nodes. The cache still bills its floor of 1 GB and 1000 processing units per second. Replacing the cache deletes the queue. Visitors join again. The first apply prints the certificate validation record. After that record exists, a second apply with `enable_service=true` prints the load balancer DNS name. See the example README for the commands.
 
 After the service is healthy:
 

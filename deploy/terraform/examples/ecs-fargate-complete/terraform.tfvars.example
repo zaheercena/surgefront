@@ -1,4 +1,7 @@
-region         = "us-east-1"
-domain_name    = "shop.example.com"
-origin_url     = "https://origin.example.com"
-enable_service = false
+region                     = "us-east-1"
+domain_name                = "shop.example.com"
+origin_url                 = "https://origin.example.com"
+enable_service             = false
+queue_capacity             = 10000
+valkey_max_data_storage_gb = 5
+valkey_max_ecpu_per_second = 5000

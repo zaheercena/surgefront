@@ -80,3 +80,7 @@ A caller may pass `priority`. FIFO must be 0. An omitted priority uses the polic
 `GET /api/v1/members` requires `control:read`. `POST /api/v1/members` and `PUT` or `DELETE /api/v1/members/{id}` require `control:write`. A member is an email, a display name, and a role of `owner`, `administrator`, `operator`, or `viewer`. Creating a member reuses a user with the same email and does not replace that user's display name. Delete removes the membership only. There is no password column. Roles are recorded and are not used to authorize API calls. A duplicate membership is 409.
 
 Signing uses `SURGEFRONT_TOKEN_KEYS`, the same HMAC keys as the proxy. The first key signs and every key verifies. A queue admission that must sign, with no keys configured, returns 503. Bypass and reject still succeed.
+
+## Proxy admission cap
+
+`GET` and `PUT /api/v1/proxy/queues/{name}` read and change `max_admitted` for a YAML queue. They use `SURGEFRONT_ADMISSION_TOKEN`, not an API key. When that variable is unset the routes answer 404. The value is stored in Redis and survives a restart. See [proxy.md](proxy.md).

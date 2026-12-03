@@ -93,6 +93,19 @@ Priority is fixed on the policy. A client cannot choose it. A FIFO policy must u
 
 A queue policy configures its queue in Redis when the proxy is built. A queue policy also requires `SURGEFRONT_TOKEN_KEYS`.
 
+`max_admitted` is how many visitors may hold an admission at once. Change it without a restart when `SURGEFRONT_ADMISSION_TOKEN` is set:
+
+```bash
+curl -fsS -H "Authorization: Bearer $SURGEFRONT_ADMISSION_TOKEN" \
+  https://shop.example.com/api/v1/proxy/queues/checkout
+curl -fsS -X PUT -H "Authorization: Bearer $SURGEFRONT_ADMISSION_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"max_admitted":100}' \
+  https://shop.example.com/api/v1/proxy/queues/checkout
+```
+
+The path is the policy `name`. The token is 16–200 characters with no spaces. When the variable is unset, those routes answer `404`. A missing or wrong token is `401`. The value must be from 1 to 1000000. It is stored in Redis, so a restart keeps it instead of returning to the number in the file. Raising the cap admits more visitors on the next decision. Lowering it does not take an admission away from someone who already has one.
+
 ## Admission
 
 A visitor without a usable admission cookie joins the queue. The session id comes from the `sf_session` cookie, or a new id is minted. The same waiting or admitted id joins again and does not change priority. A left or expired id is replaced with a new id at the tail.

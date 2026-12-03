@@ -1,0 +1,59 @@
+scrape:
+  interval: 15s
+  # Secret key read by Prometheus as Authorization: Bearer. Leave the name empty
+  # only when the SurgeFront metrics endpoint has no token.
+  bearerTokenSecret:
+    name: ""
+    key: token
+  # SurgeFront Service in this cluster. The Service DNS name is
+  # <service>.<namespace>.svc.
+  inCluster:
+    enabled: false
+    service: surgefront
+    namespace: surgefront
+    port: 8080
+    path: /api/v1/metrics
+  # SurgeFront reached by host, such as a load balancer. One entry per host.
+  external: []
+  # - scheme: https
+  #   host: shop.example.com
+  #   port: 443
+  #   path: /api/v1/metrics
+
+prometheus:
+  retention: 15d
+  image:
+    repository: prom/prometheus
+    tag: v2.55.1
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+grafana:
+  image:
+    repository: grafana/grafana
+    tag: "11.3.1"
+    pullPolicy: IfNotPresent
+  # Secret created outside this chart. The key holds the admin password.
+  admin:
+    existingSecret: ""
+    secretKey: admin-password
+  service:
+    port: 3000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    annotations: {}

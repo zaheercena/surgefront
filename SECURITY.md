@@ -15,7 +15,7 @@ The process speaks plain HTTP. Terminate TLS at a load balancer, mesh, or revers
 In production:
 
 - PostgreSQL must use `sslmode=require`, `verify-ca`, or `verify-full` unless `SURGEFRONT_INSECURE_DATABASE=true`.
-- Redis must use `rediss://` and a password unless `SURGEFRONT_INSECURE_REDIS=true`.
+- Redis must use `rediss://` and a password unless `SURGEFRONT_INSECURE_REDIS=true`. ElastiCache Serverless for Valkey uses the same scheme and includes the username: `rediss://user:password@host:6379/0`.
 - Passwords `surgefront`, `password`, `postgres`, `redis`, `admin`, `secret`, and `changeme` are rejected even when the insecure flags are set.
 
 `verify-full` is the setting to prefer. `require` is accepted because managed databases often use it with a private network.

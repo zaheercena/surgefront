@@ -1,6 +1,6 @@
 # Backup and recovery
 
-PostgreSQL holds organizations, users, memberships, API keys, upstreams, domains, routes, policies, campaigns, audit logs, and idempotency responses. Redis holds queues, session records, single-use token ids, and rate-limit counters. Redis is not the configuration database.
+PostgreSQL holds organizations, users, memberships, API keys, upstreams, domains, routes, policies, campaigns, audit logs, and idempotency responses. Redis holds queues, session records, single-use token ids, rate-limit counters, and the YAML `max_admitted` override. Redis is not the configuration database. ElastiCache Serverless for Valkey holds those same keys. Replacing or deleting that cache is the same loss: visitors join again, and PostgreSQL configuration stays.
 
 ## Backup
 

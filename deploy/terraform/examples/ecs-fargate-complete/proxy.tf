@@ -4,6 +4,7 @@ locals {
     origin_url         = var.origin_url
     origin_health_path = var.origin_health_path
     domain_name        = var.domain_name
+    queue_capacity     = var.queue_capacity
   })
 }
 
