@@ -19,7 +19,7 @@ sf:q:{id}:sessions     one field per session
 sf:q:{id}:done         member = session id, score = when the record can be deleted
 ```
 
-This phase expects one Redis primary. A replica that is behind can lose or reorder the tail after a failover. Redis Cluster is not supported. The hash tag keeps a queue's keys in one slot so a later move does not require a new data model.
+The hash tag keeps a queue's keys in one slot. Every Lua script receives those keys, so the same model runs on a cluster-mode server, including ElastiCache Serverless for Valkey. Use database 0. That cache rejects `SELECT`, and it rejects `EVAL` when the script names no keys. A replica that is behind can still lose or reorder the tail after a failover. The admission-cap key `sf:max_admitted:{name}` is separate. It is read before configure and is not part of the queue script.
 
 ## Ordering
 
@@ -27,7 +27,7 @@ This phase expects one Redis primary. A replica that is behind can lose or reord
 
 `priority` pops the highest priority, and the oldest sequence inside that priority. Priority is an integer from 0 through the configured maximum. A higher number is admitted first. A FIFO queue rejects a non-zero priority so a caller cannot think a priority was applied.
 
-The order is the order of `ZPOPMIN` inside one Lua script. Two processes that share the primary cannot pop the same session. The guarantee stops at that primary.
+The order is the order of `ZPOPMIN` inside one Lua script. Two processes that share the queue slot cannot pop the same session. The guarantee stops at that slot.
 
 Scores are Redis floats. The sequence space stops at 10 billion joins so a priority score stays inside the exact integer range of a float. The next join then fails instead of colliding with another priority.
 

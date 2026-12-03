@@ -140,7 +140,7 @@ resource "aws_ecs_service" "surgefront" {
   enable_execute_command = false
 
   deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 150
+  deployment_maximum_percent         = 200
   health_check_grace_period_seconds  = 90
 
   deployment_circuit_breaker {

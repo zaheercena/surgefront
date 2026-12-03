@@ -7,6 +7,7 @@ info:
     Every other operation requires `Authorization: Bearer sf_<prefix>_<secret>`.
     The YAML reverse proxy does not read these records.
     `GET /api/v1/metrics` is Prometheus text. `SURGEFRONT_METRICS_TOKEN` requires a bearer token.
+    `GET` and `PUT /api/v1/proxy/queues/{name}` change the live `max_admitted` for a proxy queue. `SURGEFRONT_ADMISSION_TOKEN` requires a bearer token. Unset leaves the routes absent.
 servers:
   - url: /
 components:
@@ -42,6 +43,30 @@ paths:
       responses:
         "200": {description: Prometheus text exposition. No session ids or secrets.}
         "401": {description: Metrics token required and missing}
+  /api/v1/proxy/queues/{name}:
+    get:
+      summary: Current visitor cap for a proxy queue
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: The queue name and max_admitted}
+        "401": {description: Admission token required and missing}
+        "404": {description: Token is unset, or the name is not a queue policy}
+    put:
+      summary: Change how many visitors may hold an admission
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: The stored cap. Current admissions are kept}
+        "400": {description: max_admitted is outside 1 to 1000000}
+        "401": {description: Admission token required and missing}
+        "404": {description: Token is unset, or the name is not a queue policy}
   /api/v1/ready:
     get:
       summary: Readiness

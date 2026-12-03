@@ -51,9 +51,37 @@ variable "db_instance_class" {
   default = "db.t4g.micro"
 }
 
-variable "redis_node_type" {
-  type    = string
-  default = "cache.t4g.micro"
+variable "valkey_max_data_storage_gb" {
+  description = "Maximum data Valkey Serverless will store. This is a cap, not reserved capacity. A million waiting sessions needs room above the 1 GB minimum."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.valkey_max_data_storage_gb >= 1 && var.valkey_max_data_storage_gb <= 5000
+    error_message = "valkey_max_data_storage_gb must be from 1 to 5000."
+  }
+}
+
+variable "valkey_max_ecpu_per_second" {
+  description = "Maximum ElastiCache processing units per second for Valkey Serverless. This is a cap, not reserved capacity."
+  type        = number
+  default     = 5000
+
+  validation {
+    condition     = var.valkey_max_ecpu_per_second >= 1000 && var.valkey_max_ecpu_per_second <= 15000000
+    error_message = "valkey_max_ecpu_per_second must be from 1000 to 15000000."
+  }
+}
+
+variable "queue_capacity" {
+  description = "Maximum waiting sessions for the example queue. The engine accepts at most 1000000."
+  type        = number
+  default     = 10000
+
+  validation {
+    condition     = var.queue_capacity >= 1 && var.queue_capacity <= 1000000
+    error_message = "queue_capacity must be from 1 to 1000000."
+  }
 }
 
 variable "image_tag" {

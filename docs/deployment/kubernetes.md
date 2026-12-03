@@ -38,4 +38,6 @@ helm upgrade --install surgefront deploy/charts/surgefront --set existingSecret=
 
 `serviceMonitor.enabled` emits a Prometheus Operator `ServiceMonitor`. Leave it false unless that CRD is installed. When the metrics token is set, also set `serviceMonitor.bearerTokenSecret`. An open metrics endpoint is what you get when the token is empty.
 
+`deploy/charts/observability` installs Prometheus and Grafana in the cluster and scrapes either this Service or an external SurgeFront host. Use that chart or a ServiceMonitor, so the same endpoint is not scraped twice. See [the observability example](observability.md).
+
 Resource requests in the chart are a starting size. They are not a measured capacity.

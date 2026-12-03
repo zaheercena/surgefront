@@ -1,0 +1,29 @@
+# Copy to a file you do not commit, then pass it with helm -f.
+# Create the admin secret before install. The metrics token secret is required
+# when SurgeFront has SURGEFRONT_METRICS_TOKEN set.
+
+grafana:
+  admin:
+    existingSecret: observability-admin
+    secretKey: admin-password
+
+scrape:
+  bearerTokenSecret:
+    name: ""
+    key: token
+  external:
+    - scheme: https
+      host: shop.example.com
+      port: 443
+      path: /api/v1/metrics
+
+# On a cluster with an ingress controller, publish Grafana with your own host
+# and annotations. An AWS load balancer controller uses className alb.
+# grafana:
+#   ingress:
+#     enabled: true
+#     className: alb
+#     host: grafana.example.com
+#     annotations:
+#       alb.ingress.kubernetes.io/scheme: internet-facing
+#       alb.ingress.kubernetes.io/target-type: ip

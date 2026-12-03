@@ -35,6 +35,14 @@
       "targets": [
         {"refId": "A", "expr": "sum by (queue) (surgefront_queue_size)"}
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Admitted sessions",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [
+        {"refId": "A", "expr": "sum by (queue) (surgefront_active_sessions)"}
+      ]
     }
   ]
 }

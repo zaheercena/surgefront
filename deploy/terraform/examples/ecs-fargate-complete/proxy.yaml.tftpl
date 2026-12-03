@@ -13,7 +13,7 @@ policies:
   - name: line
     action: queue
     discipline: fifo
-    capacity: 10000
+    capacity: ${queue_capacity}
     admission_count: 5
     admission_window: 1s
     max_admitted: 20

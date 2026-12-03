@@ -13,7 +13,7 @@ edge TLS
    ▼
 surgefront serve ──► PostgreSQL 16   durable configuration and identity
         │
-        ├──────────► Redis 7         queue, sessions, single-use token ids
+        ├──────────► Redis protocol  queue, sessions, single-use token ids
         │
         └──────────► origins         applications, unchanged
 
@@ -32,6 +32,8 @@ The process does not terminate TLS. Queue behavior is specified in [queue.md](qu
 **Environment configuration.** Process settings are `SURGEFRONT_*` variables. The reverse proxy reads the versioned YAML file named by `SURGEFRONT_PROXY_CONFIG`. Organizations, API keys, upstreams, domains, routes, policies, and campaigns live in PostgreSQL. The proxy does not load those rows.
 
 **PostgreSQL 16 and Redis 7.** The Compose file pins those major versions. Tests use PostgreSQL 16 through `embedded-postgres` so `go test` does not need Docker. Queue tests run Lua scripts against `miniredis`, which implements the commands those scripts use. That is not a substitute for a later pass against Redis 7.
+
+**Valkey on AWS.** The complete ECS example uses ElastiCache Serverless for Valkey 8. The client URL stays `rediss://`, with a username and a password, and database 0. The engine does not call `SELECT`. Compose and tests stay on Redis. See [queue.md](queue.md).
 
 **Forward-only migrations.** Files live in `migrations/NNNN_name.up.sql` and are embedded in the binary. Each file runs in one transaction. `schema_migrations` stores the version, name, and SHA-256 of the file bytes. A checksum mismatch, a renamed file, a missing applied file, or a new file older than the newest applied version stops the migrator. `serve` does not migrate. An advisory lock (`pg_try_advisory_lock`) serializes migrators. `BEGIN`, `COMMIT`, `VACUUM`, and `CONCURRENTLY` are rejected because they do not work inside that transaction. Down migrations are not provided; operators move forward with a new file.
 
@@ -54,7 +56,7 @@ The process does not terminate TLS. Queue behavior is specified in [queue.md](qu
 | Checksums | Applied SQL must match the binary. Silent edits are refused. |
 | Startup | Transient connection errors retry with full jitter. Context cancellation stops the retry. |
 | Readiness | Checks run in parallel under `SURGEFRONT_READINESS_TIMEOUT`. One failure fails the probe. An empty checker list is not ready. |
-| Queue ordering | Strict among clients of one Redis primary. See [queue.md](queue.md). |
+| Queue ordering | Strict among clients of one queue slot. Keys for one queue share a hash tag. See [queue.md](queue.md). |
 
 ## Dependency outage
 

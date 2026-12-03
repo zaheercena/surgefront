@@ -128,6 +128,9 @@ func (a *App) Serve(ctx context.Context) error {
 		AllowFailOpen: a.cfg.AllowFailOpen,
 		Logger:        a.logger,
 	}))
+	if gate != nil {
+		api.EnableAdmission(apiHandler, a.cfg.AdmissionToken, gate)
+	}
 	var dashboard http.Handler
 	if a.cfg.Dashboard != "" {
 		dashboard, err = api.NewDashboard(a.cfg.Dashboard)

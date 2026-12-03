@@ -128,6 +128,7 @@ variable "environment" {
         "SURGEFRONT_REDIS_URL",
         "SURGEFRONT_TOKEN_KEYS",
         "SURGEFRONT_METRICS_TOKEN",
+        "SURGEFRONT_ADMISSION_TOKEN",
       ], key)
     ])
     error_message = "Set SURGEFRONT_ENV in the module. Put URLs, token keys, and the metrics token in secrets."
